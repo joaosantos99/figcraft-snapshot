@@ -27,7 +27,12 @@ import type {
   SnapNode,
   Stroke,
 } from "@/src/capture/model";
-import { radiusOf, scaleModeOf, strokeFrom } from "@/src/capture/style";
+import {
+  isTurned,
+  radiusOf,
+  scaleModeOf,
+  strokeFrom,
+} from "@/src/capture/style";
 import {
   characterStyleOf,
   controlRun,
@@ -64,6 +69,9 @@ const SKIP_TAGS = new Set([
 ]);
 
 const MAX_DEPTH = 100;
+
+/** The warning for elements whose rotation or skew is lost: they paste at their straight box. */
+const TURNED = "rotated or skewed elements were pasted straight";
 
 /** The warning for an image that couldn't be read: blocked cross-origin, or too slow. */
 const IMAGE_LEFT_OUT =
@@ -267,6 +275,10 @@ class Walker {
     });
     if (kind === null) {
       return null;
+    }
+
+    if (isTurned(style.transform)) {
+      this.#warnings.push(TURNED);
     }
 
     const opacity = Number.parseFloat(style.opacity);

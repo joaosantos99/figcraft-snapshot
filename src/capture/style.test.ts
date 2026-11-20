@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 import {
   faceStyle,
+  isTurned,
   fontWeightOf,
   radiusOf,
   scaleModeOf,
@@ -160,5 +161,25 @@ describe("transformText capitalize", () => {
 
     // THEN each word's first letter is uppercase and nothing inside a word is
     expect(shown).toBe("Élan Naïve Ñandú Don't");
+  });
+});
+
+describe(isTurned, () => {
+  it("tells rotation and skew from moves and scales", () => {
+    // GIVEN no transform, a move, a scale, a 45° turn, a skew and a 3D turn about z
+    const transforms = [
+      "none",
+      "matrix(1, 0, 0, 1, 20, 10)",
+      "matrix(2, 0, 0, 2, 0, 0)",
+      "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+      "matrix(1, 0, 0.36397, 1, 0, 0)",
+      "matrix3d(0.5, 0.866025, 0, 0, -0.866025, 0.5, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)",
+    ];
+
+    // WHEN checking each
+    const turned = transforms.map(isTurned);
+
+    // THEN only the turn, the skew and the 3D turn count
+    expect(turned).toStrictEqual([false, false, false, true, true, true]);
   });
 });

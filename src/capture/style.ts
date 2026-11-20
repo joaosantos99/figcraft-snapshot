@@ -156,3 +156,25 @@ export const strokeFrom = (sides: readonly BorderSide[]): Stroke | null => {
     weights: [top, right, bottom, left],
   };
 };
+
+/**
+ * Whether a computed `transform` (`none`, `matrix(…)` or `matrix3d(…)`) rotates or skews: the box
+ * the browser reports for it is then the straight box around it, and the turn is lost.
+ */
+export const isTurned = (transform: string): boolean => {
+  const values = /^matrix(?<three>3d)?\((?<args>[^)]*)\)$/u.exec(
+    transform.trim()
+  );
+  const args = values?.groups?.args
+    ?.split(",")
+    .map((value) => Number.parseFloat(value));
+  if (args === undefined) {
+    return false;
+  }
+  // The terms that mix x into y and y into x: b and c in 2D, m12 and m21 in 3D.
+  const mixed =
+    values?.groups?.three === undefined
+      ? [args[1], args[2]]
+      : [args[1], args[4]];
+  return mixed.some((value) => Math.abs(value ?? 0) > 1e-6);
+};

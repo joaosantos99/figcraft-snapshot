@@ -99,6 +99,7 @@ Then walk `doc.pages` with `doc.node(id)`: `node.layout` (auto layout mode), `no
 - box shadows and blurs aren't exported; stacking follows DOM order, not z-index
 - images that are cross-origin without CORS, or slower than 10 s, are left out; the bar counts each kind of thing left out, not each instance
 - `<textarea>` text is dropped (its text node has no layout box)
+- rotated or skewed elements paste straight, at the box around them (the bar counts them)
 - `row-reverse` / `column-reverse` paste forward
 - radial gradients lose their shape and position
 - no SVG fallback on the clipboard yet
