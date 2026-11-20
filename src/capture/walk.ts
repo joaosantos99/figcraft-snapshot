@@ -11,6 +11,7 @@ import {
   inlineSvgSource,
   urlSource,
 } from "@/src/capture/images";
+import { inlineItems, inlineRun } from "@/src/capture/inline";
 import { fitFlexSpacing, layoutOf, markFlow } from "@/src/capture/layout";
 import { snapNode } from "@/src/capture/model";
 import type {
@@ -22,12 +23,12 @@ import type {
 } from "@/src/capture/model";
 import { radiusOf, scaleModeOf } from "@/src/capture/style";
 import {
+  characterStyleOf,
   controlRun,
   controlText,
   ownTextNodes,
   textElementLayer,
   textLayer,
-  textNodeRun,
 } from "@/src/capture/text";
 
 /** Elements that never paint. */
@@ -239,15 +240,18 @@ class Walker {
     const stroke = strokeOf(style);
     const control = controlText(el);
     const textNodes = ownTextNodes(el);
+    // Content that is only inline text (spans, links, <br>) becomes one text layer with styled
+    // runs, so FigCraft lays it out as one block of text.
+    const inline = control === null ? inlineItems(el, style) : null;
     const layout = layoutOf(style);
     const kind = kindOf({
       isRoot: depth === 0,
-      hasElementChildren: [...el.children].some(
-        (child) => !SKIP_TAGS.has(child.tagName)
-      ),
+      hasElementChildren:
+        inline === null &&
+        [...el.children].some((child) => !SKIP_TAGS.has(child.tagName)),
       hasPaint: fills.length > 0 || stroke !== null,
       hasLayout: layout !== null,
-      hasText: textNodes.length > 0 || control !== null,
+      hasText: inline !== null || textNodes.length > 0 || control !== null,
     });
     if (kind === null) {
       return null;
@@ -275,13 +279,20 @@ class Walker {
       ...(positioned ? {} : flexChild(style, parentLayout)),
     });
 
-    if (control !== null && textNodes.length === 0) {
-      const text = textLayer(controlRun(el, style, rect, control), style);
+    if (inline === null) {
+      await this.walkContents(
+        el,
+        { style, rect, textNodes, depth },
+        control,
+        node
+      );
+    } else {
+      const run = inlineRun(inline, style, rect, characterStyleOf);
+      const text = run && textLayer(run, style);
       if (text) {
         node.children.push(text);
       }
     }
-    await this.walkChildren(el, { style, rect, textNodes, depth }, node);
 
     if (kind === "TEXT") {
       return textElementLayer(node);
@@ -290,6 +301,25 @@ class Walker {
       node.layout = fitFlexSpacing(node.layout, node, node.children);
     }
     return node;
+  }
+
+  /** A form control's text, else the element's text and child elements, as layers. */
+  async walkContents(
+    el: Element,
+    parent: ParentContext,
+    control: string | null,
+    node: SnapNode
+  ): Promise<void> {
+    if (control !== null && parent.textNodes.length === 0) {
+      const text = textLayer(
+        controlRun(el, parent.style, parent.rect, control),
+        parent.style
+      );
+      if (text) {
+        node.children.push(text);
+      }
+    }
+    await this.walkChildren(el, parent, node);
   }
 
   /**
@@ -308,7 +338,12 @@ class Walker {
     ]) {
       let layer: SnapNode | null = null;
       if (child instanceof Text && texts.has(child)) {
-        const run = textNodeRun(child, parent.style, parent.rect);
+        const run = inlineRun(
+          [{ node: child, style: parent.style }],
+          parent.style,
+          parent.rect,
+          characterStyleOf
+        );
         layer = run ? textLayer(run, parent.style) : null;
       } else if (child instanceof Element) {
         // One at a time, so images enter the archive in document order and the bytes don't

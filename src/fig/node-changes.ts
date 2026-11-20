@@ -1,4 +1,10 @@
-import type { Layout, Paint, Rgba, SnapNode } from "@/src/capture/model";
+import type {
+  Layout,
+  Paint,
+  Rgba,
+  SnapNode,
+  TextStyle,
+} from "@/src/capture/model";
 import {
   AUX,
   DOCUMENT_SESSION,
@@ -217,6 +223,28 @@ const childFields = (node: SnapNode, parent: Parent): KiwiRecord => {
   };
 };
 
+/**
+ * The text's styled stretches: a style id per UTF-16 unit, and a table entry per id with the
+ * fields that style sets. Nothing when all of it has the layer's style.
+ */
+const styledRuns = (text: TextStyle): KiwiRecord => {
+  if (text.characterStyleIds.length === 0) {
+    return {};
+  }
+  return {
+    characterStyleIDs: text.characterStyleIds.slice(0, MAX_CHARACTERS),
+    styleOverrideTable: text.characterStyles.map((style, i) => ({
+      styleID: i + 1,
+      fontName: { family: style.family, style: style.style, postscript: "" },
+      fontSize: style.size,
+      letterSpacing: style.letterSpacing,
+      textCase: style.case,
+      textDecoration: style.decoration,
+      fillPaints: [paintFields(solid(style.color))],
+    })),
+  };
+};
+
 const textFields = (node: SnapNode): KiwiRecord => {
   const { text } = node;
   if (node.kind !== "TEXT" || !text) {
@@ -247,6 +275,7 @@ const textFields = (node: SnapNode): KiwiRecord => {
     emojiImageSet: "APPLE",
     textData: {
       characters: text.chars.slice(0, MAX_CHARACTERS),
+      ...styledRuns(text),
       lines: Array.from({ length: text.paragraphs }, () => ({
         lineType: "PLAIN",
         styleId: 0,

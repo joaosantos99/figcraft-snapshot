@@ -19,6 +19,8 @@ const TEXT: TextStyle = {
   decoration: "NONE",
   alignH: "LEFT",
   color: { r: 0, g: 0, b: 0, a: 1 },
+  characterStyleIds: [],
+  characterStyles: [],
 };
 
 const flexCard = (): SnapNode => {
@@ -158,5 +160,39 @@ describe(nodeChanges, () => {
       second?.gridColumnAnchor,
       second?.gridRowAnchor,
     ]).toStrictEqual([guid(2, 1), guid(2, 2), guid(2, 3)]);
+  });
+});
+
+describe("styled text runs", () => {
+  it("writes each unit's style id and a table entry per style", () => {
+    // GIVEN a text layer whose last word is green
+    const green = { ...TEXT, color: { r: 0, g: 0.5, b: 0.3, a: 1 } };
+    const root = snapNode({
+      kind: "TEXT",
+      text: {
+        ...TEXT,
+        chars: "Hi you",
+        characterStyleIds: [0, 0, 0, 1, 1, 1],
+        characterStyles: [green],
+      },
+    });
+
+    // WHEN turning it into node changes
+    const text = nodeChanges(root, "Snapshot").at(2);
+
+    // THEN the text data carries the ids and the green entry, by id
+    expect(text).toMatchObject({
+      textData: {
+        characterStyleIDs: [0, 0, 0, 1, 1, 1],
+        styleOverrideTable: [
+          {
+            styleID: 1,
+            fillPaints: [
+              { type: "SOLID", color: { r: 0, g: 0.5, b: 0.3, a: 1 } },
+            ],
+          },
+        ],
+      },
+    });
   });
 });

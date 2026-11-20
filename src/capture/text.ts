@@ -1,16 +1,13 @@
 import { cssColor } from "@/src/capture/color";
 import { snapNode } from "@/src/capture/model";
-import type { SnapNode, TextStyle } from "@/src/capture/model";
+import type { CharacterStyle, SnapNode, TextStyle } from "@/src/capture/model";
 import {
   faceStyle,
   fontWeightOf,
   textAlignOf,
   textCaseOf,
   textDecorationOf,
-  transformText,
 } from "@/src/capture/style";
-
-const px = (value: string): number => Number.parseFloat(value) || 0;
 
 /** Input types whose value isn't text. */
 const NON_TEXT_INPUTS = new Set([
@@ -57,8 +54,11 @@ export interface TextRun {
     readonly w: number;
     readonly h: number;
   };
-  /** Whether the browser wrapped it onto more than one line. */
+  /** Whether it runs over more than one line. */
   readonly wraps: boolean;
+  /** Per UTF-16 unit: 0 for the element's style, else 1 + an index in `characterStyles`. */
+  readonly characterStyleIds: readonly number[];
+  readonly characterStyles: readonly CharacterStyle[];
 }
 
 /** A form control's text, placed inside its padding. */
@@ -71,7 +71,7 @@ export const controlRun = (
   const left = Number.parseFloat(style.paddingLeft) || 0;
   const top = Number.parseFloat(style.paddingTop) || 0;
   return {
-    chars: control,
+    chars: control.replaceAll(/\s+/gu, " ").trim(),
     box: {
       x: left,
       y: top,
@@ -79,41 +79,14 @@ export const controlRun = (
       h: rect.height - top,
     },
     wraps: el instanceof HTMLTextAreaElement,
+    characterStyleIds: [],
+    characterStyles: [],
   };
 };
 
 /** How many lines the line boxes `rects` sit on. */
 export const lineCount = (rects: Iterable<{ readonly top: number }>): number =>
   new Set(Array.from(rects, ({ top }) => Math.round(top))).size;
-
-/** A text node as the browser laid it out, or `null` when it has no box (as in a `<textarea>`). */
-export const textNodeRun = (
-  node: Text,
-  style: CSSStyleDeclaration,
-  rect: DOMRect
-): TextRun | null => {
-  const range = node.ownerDocument.createRange();
-  range.selectNodeContents(node);
-  const box = range.getBoundingClientRect();
-  if (box.width === 0 && box.height === 0) {
-    return null;
-  }
-  const wraps = lineCount(range.getClientRects()) > 1;
-  // Wrapped text fills the element's content box: its widest line is narrower than the width it
-  // wraps in, and in that narrower box FigCraft would wrap it again.
-  const left = px(style.borderLeftWidth) + px(style.paddingLeft);
-  const right = px(style.borderRightWidth) + px(style.paddingRight);
-  return {
-    chars: transformText(node.nodeValue ?? "", style.textTransform),
-    box: {
-      x: wraps ? left : box.left - rect.left,
-      y: box.top - rect.top,
-      w: wraps ? rect.width - left - right : box.width,
-      h: box.height,
-    },
-    wraps,
-  };
-};
 
 const firstFamily = (fontFamily: string): string => {
   const [first = ""] = (fontFamily === "" ? "sans-serif" : fontFamily).split(
@@ -135,47 +108,54 @@ const length = (
 
 const BLACK = { r: 0, g: 0, b: 0, a: 1 };
 
-export const textStyleOf = (
-  chars: string,
-  style: CSSStyleDeclaration,
-  wraps: boolean
-): TextStyle => ({
-  chars,
-  paragraphs: Math.max(1, chars.split("\n").length),
-  // FigCraft may draw the text in a wider font than the page: a single line grows instead of
-  // wrapping, and wrapped text grows taller instead of overflowing its box.
-  autoResize: wraps ? "HEIGHT" : "WIDTH_AND_HEIGHT",
+/** The parts of a computed style that can change inside one text layer. */
+export const characterStyleOf = (
+  style: CSSStyleDeclaration
+): CharacterStyle => ({
   family: firstFamily(style.fontFamily),
   style: faceStyle(
     fontWeightOf(style.fontWeight),
     style.fontStyle === "italic" || style.fontStyle === "oblique"
   ),
   size: Number.parseFloat(style.fontSize) || 16,
-  lineHeight: length(style.lineHeight, { value: 100, units: "PERCENT" }),
   letterSpacing: length(style.letterSpacing, { value: 0, units: "PIXELS" }),
   case: textCaseOf(style.textTransform),
   decoration: textDecorationOf(style.textDecorationLine),
-  alignH: textAlignOf(style.textAlign),
   color: cssColor(style.color) ?? BLACK,
 });
 
-/** A text layer for `run` in the element's style; `null` when it is only whitespace. */
+export const textStyleOf = (
+  run: TextRun,
+  style: CSSStyleDeclaration
+): TextStyle => ({
+  ...characterStyleOf(style),
+  chars: run.chars,
+  paragraphs: Math.max(1, run.chars.split("\n").length),
+  // FigCraft may draw the text in a wider font than the page: a single line grows instead of
+  // wrapping, and text on several lines keeps its width and grows taller.
+  autoResize: run.wraps ? "HEIGHT" : "WIDTH_AND_HEIGHT",
+  lineHeight: length(style.lineHeight, { value: 100, units: "PERCENT" }),
+  alignH: textAlignOf(style.textAlign),
+  characterStyleIds: run.characterStyleIds,
+  characterStyles: run.characterStyles,
+});
+
+/** A text layer for `run` in the element's style; `null` when it has no characters. */
 export const textLayer = (
   run: TextRun,
   style: CSSStyleDeclaration
 ): SnapNode | null => {
-  const chars = run.chars.replaceAll(/\s+/gu, " ").trim();
-  if (chars === "") {
+  if (run.chars === "") {
     return null;
   }
   return snapNode({
     kind: "TEXT",
-    name: chars.slice(0, 60),
+    name: (run.chars.split("\n")[0] ?? "").slice(0, 60),
     x: run.box.x,
     y: run.box.y,
     w: run.box.w || 1,
     h: run.box.h || 1,
-    text: textStyleOf(chars, style, run.wraps),
+    text: textStyleOf(run, style),
   });
 };
 

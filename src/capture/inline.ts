@@ -1,0 +1,377 @@
+import type { CharacterStyle } from "@/src/capture/model";
+import { transformText } from "@/src/capture/style";
+import { lineCount } from "@/src/capture/text";
+import type { TextRun } from "@/src/capture/text";
+
+/** A text node, with the computed style of the element it sits in. */
+export interface Piece {
+  readonly node: Text;
+  readonly style: CSSStyleDeclaration;
+}
+
+/** A piece of text, or a `<br>`. */
+export type InlineItem = Piece | "break";
+
+/** Elements whose content isn't text the way inline text is. */
+const REPLACED = new Set([
+  "IMG",
+  "PICTURE",
+  "VIDEO",
+  "AUDIO",
+  "CANVAS",
+  "IFRAME",
+  "OBJECT",
+  "EMBED",
+  "INPUT",
+  "SELECT",
+  "TEXTAREA",
+  "BUTTON",
+]);
+
+/** Displays whose children are laid out as boxes, not as lines of text. */
+const BOX_LAYOUTS = new Set(["flex", "inline-flex", "grid", "inline-grid"]);
+
+const px = (value: string): number => Number.parseFloat(value) || 0;
+
+const isTransparent = (color: string): boolean =>
+  color === "transparent" || /^rgba\(.*,\s*0\)$/u.test(color);
+
+/** An inline element that is only a change of text style: no box of its own to draw or space. */
+const isPlainInline = (el: Element, style: CSSStyleDeclaration): boolean =>
+  el instanceof HTMLElement &&
+  !REPLACED.has(el.tagName) &&
+  el.shadowRoot === null &&
+  style.display === "inline" &&
+  (style.position === "static" || style.position === "relative") &&
+  style.visibility === "visible" &&
+  px(style.opacity) === 1 &&
+  isTransparent(style.backgroundColor) &&
+  style.backgroundImage === "none" &&
+  [
+    style.borderTopWidth,
+    style.borderRightWidth,
+    style.borderBottomWidth,
+    style.borderLeftWidth,
+    style.paddingLeft,
+    style.paddingRight,
+    style.marginLeft,
+    style.marginRight,
+  ].every((value) => px(value) === 0);
+
+/**
+ * The text of an element that holds only inline text (text, plain inline elements around text and
+ * `<br>`), in page order, so it can become one text layer with styled runs; `null` for anything
+ * else (boxes, images, controls, flex or grid content, preformatted text).
+ */
+export const inlineItems = (
+  el: Element,
+  style: CSSStyleDeclaration
+): InlineItem[] | null => {
+  if (
+    BOX_LAYOUTS.has(style.display) ||
+    el.shadowRoot !== null ||
+    style.whiteSpace.startsWith("pre")
+  ) {
+    return null;
+  }
+  const items: InlineItem[] = [];
+  const visit = (
+    parent: Element,
+    parentStyle: CSSStyleDeclaration
+  ): boolean => {
+    for (const child of parent.childNodes) {
+      if (child instanceof Text) {
+        items.push({ node: child, style: parentStyle });
+      } else if (child instanceof Element) {
+        if (child.tagName === "BR") {
+          items.push("break");
+          continue;
+        }
+        const childStyle = getComputedStyle(child);
+        if (childStyle.display === "none") {
+          continue;
+        }
+        if (!isPlainInline(child, childStyle) || !visit(child, childStyle)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+  if (!visit(el, style)) {
+    return null;
+  }
+  const hasText = items.some(
+    (item) => item !== "break" && (item.node.nodeValue ?? "").trim() !== ""
+  );
+  return hasText ? items : null;
+};
+
+/** For each UTF-16 unit of a piece, the line it was drawn on, or `null` (spaces, undrawn units). */
+export type UnitLines = readonly (number | null)[];
+
+/**
+ * Numbers lines from 0 as characters' boxes come in reading order. A box starts a new line when
+ * its top is below the middle of the line so far: with tight leading a line's glyph boxes reach
+ * into the next line, and a bigger font on the same line starts higher, not lower.
+ */
+export const lineNumberer = (): ((box: {
+  readonly top: number;
+  readonly bottom: number;
+}) => number) => {
+  let line = -1;
+  let top = Number.NEGATIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+  return (box) => {
+    if (box.top > (top + bottom) / 2 || line === -1) {
+      line += 1;
+      ({ top, bottom } = box);
+    } else {
+      top = Math.min(top, box.top);
+      bottom = Math.max(bottom, box.bottom);
+    }
+    return line;
+  };
+};
+
+/** Number the lines the browser drew `items` on, from 0 across all of them. */
+export const measureLines = (
+  items: readonly InlineItem[]
+): (UnitLines | null)[] => {
+  const place = lineNumberer();
+  return items.map((item) => {
+    if (item === "break") {
+      return null;
+    }
+    const text = item.node.nodeValue ?? "";
+    const range = item.node.ownerDocument.createRange();
+    range.selectNodeContents(item.node);
+    // One line: measuring its first visible character is enough.
+    const single = lineCount(range.getClientRects()) <= 1;
+    const lines: (number | null)[] = Array.from(
+      { length: text.length },
+      () => null
+    );
+    let shared: number | null = null;
+    for (let i = 0; i < text.length;) {
+      const size = (text.codePointAt(i) ?? 0) > 0xff_ff ? 2 : 1;
+      if (!/\s/u.test(text.slice(i, i + size))) {
+        if (single && shared !== null) {
+          lines[i] = shared;
+        } else {
+          range.setStart(item.node, i);
+          range.setEnd(item.node, i + size);
+          const [rect] = range.getClientRects();
+          if (rect !== undefined && (rect.width > 0 || rect.height > 0)) {
+            lines[i] = place(rect);
+            shared = lines[i] ?? null;
+          }
+        }
+      }
+      i += size;
+    }
+    return lines;
+  });
+};
+
+/** A piece's text and the line of each of its UTF-16 units, or a `<br>`. */
+export type ComposeItem =
+  | { readonly text: string; readonly lines: UnitLines }
+  | "break";
+
+export interface ComposedText {
+  readonly chars: string;
+  /** For each UTF-16 unit of `chars`, the index of the item it came from. */
+  readonly owners: readonly number[];
+}
+
+/**
+ * The characters `items` show, as one text: whitespace collapsed as CSS does, and a line break
+ * wherever a `<br>` broke the line or the browser wrapped it, so the lines stay as the page drew
+ * them even where FigCraft's fonts are narrower or wider.
+ */
+export const composeText = (items: readonly ComposeItem[]): ComposedText => {
+  let chars = "";
+  const owners: number[] = [];
+  let line: number | null = null;
+  const push = (text: string, owner: number) => {
+    chars += text;
+    owners.push(...Array.from({ length: text.length }, () => owner));
+  };
+  const breakLine = (owner: number) => {
+    if (chars.endsWith(" ")) {
+      chars = `${chars.slice(0, -1)}\n`;
+    } else if (chars !== "" && !chars.endsWith("\n")) {
+      push("\n", owner);
+    }
+  };
+  for (const [index, item] of items.entries()) {
+    if (item === "break") {
+      if (chars.endsWith(" ")) {
+        chars = chars.slice(0, -1);
+        owners.pop();
+      }
+      push("\n", owners.at(-1) ?? index);
+      line = null;
+      continue;
+    }
+    for (let i = 0; i < item.text.length;) {
+      const char = String.fromCodePoint(item.text.codePointAt(i) ?? 0);
+      if (/\s/u.test(char)) {
+        if (chars !== "" && !chars.endsWith(" ") && !chars.endsWith("\n")) {
+          push(" ", index);
+        }
+      } else {
+        const charLine = item.lines[i] ?? null;
+        if (line !== null && charLine !== null && charLine > line) {
+          breakLine(index);
+        }
+        line = charLine ?? line;
+        push(char, index);
+      }
+      i += char.length;
+    }
+  }
+  const start = chars.length - chars.trimStart().length;
+  const end = chars.trimEnd().length;
+  return { chars: chars.slice(start, end), owners: owners.slice(start, end) };
+};
+
+/** `text` with each item's text-transform applied, keeping each UTF-16 unit's owner. */
+export const transformOwned = (
+  text: ComposedText,
+  transformOf: (owner: number) => string
+): ComposedText => {
+  let chars = "";
+  const owners: number[] = [];
+  for (let start = 0; start < text.chars.length;) {
+    const owner = text.owners[start] ?? 0;
+    let end = start + 1;
+    while (end < text.chars.length && text.owners[end] === owner) {
+      end += 1;
+    }
+    const shown = transformText(
+      text.chars.slice(start, end),
+      transformOf(owner)
+    );
+    chars += shown;
+    owners.push(...Array.from({ length: shown.length }, () => owner));
+    start = end;
+  }
+  return { chars, owners };
+};
+
+/**
+ * Character style ids for `owners`: 0 where an item's style is `base`, else 1 + its index in the
+ * returned styles. `ids` is empty when everything has the base style.
+ */
+export const styleRuns = (
+  owners: readonly number[],
+  styleOf: (owner: number) => CharacterStyle,
+  base: CharacterStyle
+): { ids: number[]; styles: CharacterStyle[] } => {
+  const baseKey = JSON.stringify(base);
+  const styles: CharacterStyle[] = [];
+  const idOf = new Map<string, number>([[baseKey, 0]]);
+  const ids = owners.map((owner) => {
+    const style = styleOf(owner);
+    const key = JSON.stringify(style);
+    let id = idOf.get(key);
+    if (id === undefined) {
+      styles.push(style);
+      id = styles.length;
+      idOf.set(key, id);
+    }
+    return id;
+  });
+  return { ids: ids.some((id) => id !== 0) ? ids : [], styles };
+};
+
+/** The box around the pieces the browser drew, or `null` when it drew none. */
+const drawnBox = (items: readonly InlineItem[]): DOMRect | null => {
+  let box: { left: number; top: number; right: number; bottom: number } | null =
+    null;
+  for (const item of items) {
+    if (item === "break") {
+      continue;
+    }
+    const range = item.node.ownerDocument.createRange();
+    range.selectNodeContents(item.node);
+    const rect = range.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0) {
+      box = box
+        ? {
+            left: Math.min(box.left, rect.left),
+            top: Math.min(box.top, rect.top),
+            right: Math.max(box.right, rect.right),
+            bottom: Math.max(box.bottom, rect.bottom),
+          }
+        : {
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+          };
+    }
+  }
+  return (
+    box &&
+    new DOMRect(box.left, box.top, box.right - box.left, box.bottom - box.top)
+  );
+};
+
+/**
+ * `items` as one run of text in the element at `rect` with computed `style`: its characters, line
+ * breaks and styled stretches, placed where the browser drew them. Text on several lines fills the
+ * element's content box, as it does on the page. `null` when nothing was drawn.
+ */
+export const inlineRun = (
+  items: readonly InlineItem[],
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  characterStyleOf: (style: CSSStyleDeclaration) => CharacterStyle
+): TextRun | null => {
+  const box = drawnBox(items);
+  if (box === null) {
+    return null;
+  }
+  const lines = measureLines(items);
+  const composed = composeText(
+    items.map((item, i) =>
+      item === "break"
+        ? item
+        : { text: item.node.nodeValue ?? "", lines: lines[i] ?? [] }
+    )
+  );
+  const styleAt = (owner: number): CSSStyleDeclaration => {
+    const item = items[owner];
+    return item === undefined || item === "break" ? style : item.style;
+  };
+  const text = transformOwned(
+    composed,
+    (owner) => styleAt(owner).textTransform
+  );
+  if (text.chars === "") {
+    return null;
+  }
+  const runs = styleRuns(
+    text.owners,
+    (owner) => characterStyleOf(styleAt(owner)),
+    characterStyleOf(style)
+  );
+  const wraps = text.chars.includes("\n");
+  const left = px(style.borderLeftWidth) + px(style.paddingLeft);
+  const right = px(style.borderRightWidth) + px(style.paddingRight);
+  return {
+    chars: text.chars,
+    box: {
+      x: wraps ? left : box.left - rect.left,
+      y: box.top - rect.top,
+      w: wraps ? rect.width - left - right : box.width,
+      h: box.height,
+    },
+    wraps,
+    characterStyleIds: runs.ids,
+    characterStyles: runs.styles,
+  };
+};

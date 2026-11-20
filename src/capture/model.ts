@@ -104,21 +104,31 @@ export type LengthValue = {
   readonly units: "PIXELS" | "PERCENT";
 };
 
-export interface TextStyle {
-  readonly chars: string;
-  readonly paragraphs: number;
+/** How a stretch of text looks: the parts of a text style that can change inside one layer. */
+export interface CharacterStyle {
   readonly family: string;
   /** The face's style name, like `Regular`, `SemiBold` or `Bold Italic`. */
   readonly style: string;
   readonly size: number;
-  /** Single lines grow in width, wrapped text in height. */
-  readonly autoResize: "WIDTH_AND_HEIGHT" | "HEIGHT";
-  readonly lineHeight: LengthValue;
   readonly letterSpacing: LengthValue;
   readonly case: "ORIGINAL" | "UPPER" | "LOWER" | "TITLE";
   readonly decoration: "NONE" | "UNDERLINE" | "STRIKETHROUGH";
-  readonly alignH: "LEFT" | "CENTER" | "RIGHT" | "JUSTIFIED";
   readonly color: Rgba;
+}
+
+export interface TextStyle extends CharacterStyle {
+  readonly chars: string;
+  readonly paragraphs: number;
+  /** Single lines grow in width, wrapped text in height. */
+  readonly autoResize: "WIDTH_AND_HEIGHT" | "HEIGHT";
+  readonly lineHeight: LengthValue;
+  readonly alignH: "LEFT" | "CENTER" | "RIGHT" | "JUSTIFIED";
+  /**
+   * For each UTF-16 unit of `chars`, 0 for the layer's own style, else 1 + the index of its style
+   * in `characterStyles`. Empty when all of it has the layer's style.
+   */
+  readonly characterStyleIds: readonly number[];
+  readonly characterStyles: readonly CharacterStyle[];
 }
 
 export type NodeKind = "FRAME" | "TEXT" | "ROUNDED_RECTANGLE";
