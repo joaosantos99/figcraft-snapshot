@@ -1,0 +1,104 @@
+# AGENTS.md
+
+Notes for anyone (human or agent) working on this repository.
+
+## What this is
+
+**FigCraft Snapshot**: a browser extension (MV3) to pick any element on a web page and paste it into [FigCraft](https://github.com/storytold/figcraft) as editable layers with the page's layout: flex and grid become auto layout, absolutely positioned elements stay absolute, everything else keeps its measured place. Inspired by [Paper Snapshot](https://paper.design/snapshot-extension).
+
+## Stack
+
+- [WXT](https://wxt.dev) for the extension, TypeScript 7, [Effect](https://effect.website) 4
+- Vitest with `@effect/vitest`, happy-dom for DOM tests
+- [Ultracite](https://ultracite.ai) on oxlint (type-aware) and oxfmt
+- bun; lefthook runs `ultracite fix` on pre-commit and commitlint on commit-msg
+- release-please for versions, `CHANGELOG.md` and GitHub Releases
+
+## Commands
+
+```sh
+bun install          # also runs `wxt prepare` (generated types in .wxt/)
+bun run dev          # Chrome with the extension, opening https://getartcraft.com/apps/figcraft
+bun run build        # .output/chrome-mv3
+bun run zip          # store zip; `:firefox` variants exist for dev, build and zip
+bun run compile      # tsc --noEmit
+bun run test         # vitest run
+bun run check        # lint + format check
+bun run fix          # lint + format with autofixes
+```
+
+After adding or renaming an entrypoint, run `bunx wxt prepare` before `compile`: paths like `/content-scripts/picker.js` are typed from `.wxt/`.
+
+## Layout
+
+- `entrypoints/background.ts`: injects the picker on the toolbar click or Alt+Shift+S; logs why when a page can't be scripted
+- `entrypoints/picker.content/`: the picker, injected only on demand (`registration: "runtime"`). `index.ts` toggles it and captures the pick, `picker.ts` is the overlay in a closed shadow root
+- `src/picker/`: arrow-key targeting and the bar's messages
+- `src/capture/`: DOM → layer tree (`SnapNode`): colours, gradients, styles, layout, images, text
+- `src/fig/`: layer tree → `.fig` file. `kiwi/` is the binary encoding, `node-changes.ts` the layers as FigCraft records, `build.ts` the entry (`buildFig`)
+- `src/clipboard/`: puts the `.fig` on the clipboard the way FigCraft pastes it
+
+## Conventions
+
+- **Imports** go through the `@/` alias (the project root), never `./` or `../`.
+- **Tests** sit next to the code as `*.test.ts`, one behaviour per test, with `// GIVEN`, `// WHEN` and `// THEN` sections.
+- **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (commitlint enforces it): a subject line only. release-please derives versions from them, so never edit `version` or `CHANGELOG.md` by hand.
+- **Manifest versions** are 1 to 4 integers and every store upload must be higher than the last; no prerelease versions.
+- **Permissions** stay `activeTab` + `scripting`: no host permissions, nothing on page load, no remote code.
+- **The background is stopped after ~30 s idle**: keep no state in memory. Run effects in listeners with `Effect.runFork`, never hand a listener a promise.
+- **`main` must not await the picker**: `executeScript` waits for what `main` returns.
+
+### Lint autofix
+
+`ultracite fix` has rewritten `new Blob([bytes.slice()])` to `new Blob([[...bytes]])` and `digest("SHA-1", bytes.slice())` to `digest("SHA-1", [...bytes])`, which silently corrupts the output. Copy bytes with `new Uint8Array(bytes)` instead, and run `bun run check` (plus `bunx oxfmt <files>`) on new code rather than `fix`. `src/fig/` and `src/capture/` turn off `no-bitwise`, `prefer-math-trunc` and `prefer-number-coercion` on purpose (`oxlint.config.ts`).
+
+## How FigCraft pastes (from its source)
+
+Paste order, from `crates/ui-egui/src/menus/clipboard.rs`:
+
+1. **HTML with design data** → `edit.pasteDesignLayers`: a `.fig` file, base64 between `(figma)` and `(/figma)` (`design_clipboard_buffer`, 256 MB cap), imported as real layers. This is what the extension writes. Chrome rewrites the HTML on write (drops `<meta>`, escapes `<` in the attribute); FigCraft only looks for the markers, so it still works.
+2. **PNG** → a flat image layer. Never put an image on the clipboard: it wins over SVG text.
+3. **Text that looks like SVG** → vector, text and image layers.
+
+## The `.fig` format as FigCraft reads it
+
+- **Zip** (stored is fine): `canvas.fig`, `meta.json` (`client_meta.background_color`, `file_name`), `images/<sha1 hex>`
+- **canvas.fig**: `fig-kiwi` + little-endian u32 version 101, then length-prefixed (u32 LE) raw-deflate chunks: the binary schema, then the message
+- **Schema**: `src/fig/schema-text.ts`, verbatim from FigCraft's exporter. It travels in the file and the importer decodes by field name, so names must match exactly
+- **kiwi**: varuint/zigzag varint; bool is a full byte; floats are rotated right 23 bits and a first byte of 0 means zero; strings are NUL-terminated UTF-8; built-in types are negated indices in the binary schema (`bool=0, byte=1, int=2, uint=3, float=4, string=5…`)
+- **Node changes**: the document `guid (0,0)`, then the page, then layers parents first, each with `parentIndex { guid, position }` (4 base-94 digits from `!`). Guid sessions: 0 document, 1 layers, 2 grid tracks
+- **Auto layout**: `stackMode HORIZONTAL|VERTICAL|GRID`; `stackHorizontalPadding` is the **left** padding, `stackVerticalPadding` the **top**. Grid tracks are `gridColumns` / `gridRows` entries with track guids, sized in pixels (`fr` can't be represented); children name their cell with `gridColumnAnchor` / `gridRowAnchor` (track guids) and spans
+- **Images**: `Image { hash }` is the raw 20-byte SHA-1 of the file stored at `images/<sha1 hex>`
+
+## Checking output against FigCraft
+
+Never trust a generated `.fig` without importing it with FigCraft's own code. A small cargo project does it (needs rustc ≥ 1.95):
+
+```toml
+[dependencies]
+figcraft-format = { git = "https://github.com/storytold/figcraft" }
+figcraft-doc = { git = "https://github.com/storytold/figcraft" }
+```
+
+```rust
+let (doc, warnings) = figcraft_format::fig::import(&bytes, "name")?;
+```
+
+Then walk `doc.pages` with `doc.node(id)`: `node.layout` (auto layout mode), `node.child_layout.absolute`, `child_layout.grid_column` / `grid_row` for grid cells.
+
+## Browser testing
+
+- Use Playwright's Chromium (`channel: "chromium"`): branded Chrome ignores `--load-extension` and the headless shell has no extensions.
+- Load with `launchPersistentContext` and `--disable-extensions-except=<dir> --load-extension=<dir>`; take the service worker from `ctx.serviceWorkers()` or `waitForEvent("serviceworker")`.
+- The toolbar click that grants `activeTab` can't be simulated: copy the built extension, add `host_permissions: ["<all_urls>"]` to the copy's manifest, and inject from the service worker with `chrome.scripting.executeScript`.
+- Grant `clipboard-read` / `clipboard-write` to read back what a pick copied.
+- Chrome's new tab page, `about:blank` and `chrome://` pages can't be scripted.
+
+## Known limits
+
+- box shadows and blurs aren't exported; stacking follows DOM order, not z-index
+- cross-origin images without CORS are left out (the bar counts them)
+- `<textarea>` text is dropped (its text node has no layout box)
+- `row-reverse` / `column-reverse` paste forward
+- radial gradients lose their shape and position
+- no SVG fallback on the clipboard yet
