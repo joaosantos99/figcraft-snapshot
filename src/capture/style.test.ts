@@ -5,6 +5,7 @@ import {
   fontWeightOf,
   radiusOf,
   scaleModeOf,
+  strokeFrom,
   textAlignOf,
   transformText,
 } from "@/src/capture/style";
@@ -100,5 +101,51 @@ describe(transformText, () => {
       "Hello Wide World",
       "hello wide world",
     ]);
+  });
+});
+
+describe(strokeFrom, () => {
+  const grey = { r: 0.9, g: 0.9, b: 0.9, a: 1 };
+  const none = { width: 0, color: null };
+
+  it("keeps a lone top border a top line", () => {
+    // GIVEN a 1px grey top border and no other sides
+    const sides = [{ width: 1, color: grey }, none, none, none];
+
+    // WHEN reading the stroke
+    const stroke = strokeFrom(sides);
+
+    // THEN only the top side has weight
+    expect(stroke).toStrictEqual({
+      color: grey,
+      weight: 1,
+      independent: true,
+      weights: [1, 0, 0, 0],
+    });
+  });
+
+  it("is one weight all round for an even border", () => {
+    // GIVEN a 2px border on every side
+    const sides = Array.from({ length: 4 }, () => ({ width: 2, color: grey }));
+
+    // WHEN reading the stroke
+    const stroke = strokeFrom(sides);
+
+    // THEN the sides aren't independent
+    expect(stroke?.independent).toBeFalsy();
+  });
+
+  it("has no stroke when no side shows", () => {
+    // GIVEN a transparent border
+    const sides = Array.from({ length: 4 }, () => ({
+      width: 1,
+      color: { ...grey, a: 0 },
+    }));
+
+    // WHEN reading the stroke
+    const stroke = strokeFrom(sides);
+
+    // THEN there is none
+    expect(stroke).toBeNull();
   });
 });

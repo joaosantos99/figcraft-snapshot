@@ -1,4 +1,10 @@
-import type { Radius, ScaleMode, TextStyle } from "@/src/capture/model";
+import type {
+  Radius,
+  Rgba,
+  ScaleMode,
+  Stroke,
+  TextStyle,
+} from "@/src/capture/model";
 
 const FACE_NAMES: Readonly<Record<number, string>> = {
   100: "Thin",
@@ -117,4 +123,32 @@ export const transformText = (text: string, textTransform: string): string => {
       return text;
     }
   }
+};
+
+export interface BorderSide {
+  readonly width: number;
+  readonly color: Rgba | null;
+}
+
+/**
+ * The stroke for the four border sides (top, right, bottom, left): the first visible side's colour,
+ * and each side's own weight, 0 where it has no visible border, so a lone `border-top` stays a top
+ * line instead of becoming an outline. `null` when no side shows.
+ */
+export const strokeFrom = (sides: readonly BorderSide[]): Stroke | null => {
+  const weights = sides.map((side) =>
+    side.width > 0 && side.color !== null && side.color.a > 0 ? side.width : 0
+  );
+  const color = sides.find((_, i) => (weights[i] ?? 0) > 0)?.color;
+  const [top = 0, right = 0, bottom = 0, left = 0] = weights;
+  if (color === undefined || color === null) {
+    return null;
+  }
+  const weight = Math.max(top, right, bottom, left);
+  return {
+    color,
+    weight,
+    independent: [top, right, bottom, left].some((side) => side !== weight),
+    weights: [top, right, bottom, left],
+  };
 };

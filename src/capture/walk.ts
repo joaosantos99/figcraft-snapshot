@@ -22,7 +22,7 @@ import type {
   SnapNode,
   Stroke,
 } from "@/src/capture/model";
-import { radiusOf, scaleModeOf } from "@/src/capture/style";
+import { radiusOf, scaleModeOf, strokeFrom } from "@/src/capture/style";
 import {
   characterStyleOf,
   controlRun,
@@ -69,35 +69,18 @@ export interface Capture {
 export const layerName = (el: Element): string =>
   (el.id || el.tagName.toLowerCase()).slice(0, 120);
 
-const strokeOf = (style: CSSStyleDeclaration): Stroke | null => {
-  const sides = [
-    [style.borderTopWidth, style.borderTopColor],
-    [style.borderRightWidth, style.borderRightColor],
-    [style.borderBottomWidth, style.borderBottomColor],
-    [style.borderLeftWidth, style.borderLeftColor],
-  ]
-    .map(([width = "", color = ""]) => ({
-      w: Number.parseFloat(width) || 0,
-      c: cssColor(color),
+const strokeOf = (style: CSSStyleDeclaration): Stroke | null =>
+  strokeFrom(
+    [
+      [style.borderTopWidth, style.borderTopColor],
+      [style.borderRightWidth, style.borderRightColor],
+      [style.borderBottomWidth, style.borderBottomColor],
+      [style.borderLeftWidth, style.borderLeftColor],
+    ].map(([width = "", color = ""]) => ({
+      width: Number.parseFloat(width) || 0,
+      color: cssColor(color),
     }))
-    .filter((side) => side.w > 0 && side.c !== null && side.c.a > 0);
-  const [first] = sides;
-  if (first === undefined || first.c === null) {
-    return null;
-  }
-  const [top, right, bottom, left] = sides.map((side) => side.w);
-  const allFour =
-    top !== undefined &&
-    right !== undefined &&
-    bottom !== undefined &&
-    left !== undefined;
-  return {
-    color: first.c,
-    weight: Math.max(...sides.map((side) => side.w)),
-    independent: allFour && sides.some((side) => side.w !== first.w),
-    weights: allFour ? [top, right, bottom, left] : null,
-  };
-};
+  );
 
 /** Whether the element shows at all: not a non-painting tag, not hidden, not fully transparent. */
 const isShown = (
