@@ -24,6 +24,7 @@ import { radiusOf, scaleModeOf } from "@/src/capture/style";
 import {
   controlText,
   ownTextNodes,
+  textElementLayer,
   textLayer,
   textRuns,
 } from "@/src/capture/text";
@@ -272,13 +273,11 @@ class Walker {
       }
     }
 
-    // A pure text element is its own single text layer.
-    const [only] = node.children;
-    if (kind === "TEXT" && only !== undefined && node.children.length === 1) {
-      only.name = node.name;
-      only.x += node.x;
-      only.y += node.y;
-      return only;
+    if (kind === "TEXT") {
+      const layer = textElementLayer(node);
+      if (layer !== node) {
+        return layer;
+      }
     }
 
     await this.walkChildren(el, rect, depth, node);

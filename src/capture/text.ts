@@ -162,3 +162,23 @@ export const textLayer = (
     text: textStyleOf(chars, style),
   });
 };
+
+/**
+ * The layer for an element that only holds text, given its text layers as children: the text layer
+ * itself when there is one, a frame holding them when there are several (lines split by `<br>`),
+ * since text layers can't have children, and `null` when none was laid out.
+ */
+export const textElementLayer = (node: SnapNode): SnapNode | null => {
+  const [only, ...more] = node.children;
+  if (only === undefined) {
+    return null;
+  }
+  if (more.length > 0) {
+    node.kind = "FRAME";
+    return node;
+  }
+  only.name = node.name;
+  only.x += node.x;
+  only.y += node.y;
+  return only;
+};
