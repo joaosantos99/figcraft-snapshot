@@ -183,9 +183,19 @@ class Walker {
     return paint;
   }
 
-  /** Background gradient or image, then background colour, then replaced content. */
+  /** Background colour, then background gradient or image, then replaced content. */
   async fills(el: Element, style: CSSStyleDeclaration): Promise<Paint[]> {
+    // Paints stack from the first, at the bottom: the colour under the background image, as CSS
+    // paints them, and the element's own content on top.
     const fills: Paint[] = [];
+    const background = cssColor(style.backgroundColor);
+    if (background) {
+      fills.push({
+        type: "SOLID",
+        color: { ...background, a: 1 },
+        opacity: background.a,
+      });
+    }
     const { backgroundImage } = style;
     if (backgroundImage !== "" && backgroundImage !== "none") {
       const box = el.getBoundingClientRect();
@@ -203,14 +213,6 @@ class Walker {
       if (paint) {
         fills.push(paint);
       }
-    }
-    const background = cssColor(style.backgroundColor);
-    if (background) {
-      fills.push({
-        type: "SOLID",
-        color: { ...background, a: 1 },
-        opacity: background.a,
-      });
     }
     const content = await this.contentPaint(el, style);
     if (content) {
