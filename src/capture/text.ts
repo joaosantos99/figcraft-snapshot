@@ -1,4 +1,5 @@
 import { cssColor } from "@/src/capture/color";
+import { isFontAvailable, pickFamily, platformOf } from "@/src/capture/fonts";
 import { snapNode } from "@/src/capture/model";
 import type { CharacterStyle, SnapNode, TextStyle } from "@/src/capture/model";
 import {
@@ -88,14 +89,6 @@ export const controlRun = (
 export const lineCount = (rects: Iterable<{ readonly top: number }>): number =>
   new Set(Array.from(rects, ({ top }) => Math.round(top))).size;
 
-const firstFamily = (fontFamily: string): string => {
-  const [first = ""] = (fontFamily === "" ? "sans-serif" : fontFamily).split(
-    ","
-  );
-  const family = first.trim().replaceAll(/["']/gu, "");
-  return family === "" ? "Inter" : family;
-};
-
 const length = (
   value: string,
   fallback: TextStyle["lineHeight"]
@@ -112,7 +105,11 @@ const BLACK = { r: 0, g: 0, b: 0, a: 1 };
 export const characterStyleOf = (
   style: CSSStyleDeclaration
 ): CharacterStyle => ({
-  family: firstFamily(style.fontFamily),
+  family: pickFamily(
+    style.fontFamily,
+    platformOf(navigator.userAgent),
+    isFontAvailable
+  ),
   style: faceStyle(
     fontWeightOf(style.fontWeight),
     style.fontStyle === "italic" || style.fontStyle === "oblique"
