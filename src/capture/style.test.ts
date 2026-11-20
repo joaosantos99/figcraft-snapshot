@@ -149,3 +149,16 @@ describe(strokeFrom, () => {
     expect(stroke).toBeNull();
   });
 });
+
+describe("transformText capitalize", () => {
+  it("capitalises words that start with an accented letter, and only their first letter", () => {
+    // GIVEN words with accents, a diaeresis, a tilde and an apostrophe
+    const text = "élan naïve ñandú don't";
+
+    // WHEN capitalising it
+    const shown = transformText(text, "capitalize");
+
+    // THEN each word's first letter is uppercase and nothing inside a word is
+    expect(shown).toBe("Élan Naïve Ñandú Don't");
+  });
+});

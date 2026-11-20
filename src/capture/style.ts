@@ -117,7 +117,11 @@ export const transformText = (text: string, textTransform: string): string => {
       return text.toLowerCase();
     }
     case "capitalize": {
-      return text.replaceAll(/\b\p{Ll}/gu, (char) => char.toUpperCase());
+      // A word starts at a letter with no letter, digit, mark or apostrophe before it: `\b` only
+      // knows ASCII, so it skipped "élan" and split "naïve" after the ï.
+      return text.replaceAll(/(?<![\p{L}\p{N}\p{M}'’])\p{Ll}/gu, (char) =>
+        char.toUpperCase()
+      );
     }
     default: {
       return text;
