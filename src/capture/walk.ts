@@ -1,4 +1,9 @@
 import { autoLayoutOf } from "@/src/capture/autolayout";
+import {
+  ancestorBackgrounds,
+  nearestColor,
+  onBackground,
+} from "@/src/capture/background";
 import { cssColor } from "@/src/capture/color";
 import {
   backgroundUrl,
@@ -363,10 +368,13 @@ class Walker {
 /** Capture `el` and what it contains as layers, with their auto layout and images. */
 export const captureElement = async (el: Element): Promise<Capture> => {
   const walker = new Walker();
-  const root = await walker.walk(el, el.getBoundingClientRect(), 0, null);
-  if (!root) {
+  const layer = await walker.walk(el, el.getBoundingClientRect(), 0, null);
+  if (!layer) {
     throw new Error("nothing to capture");
   }
+  // Without a background of its own, the element pastes on the one it sits on in the page.
+  const behind = nearestColor(ancestorBackgrounds(el));
+  const root = behind === null ? layer : onBackground(layer, behind);
   root.name = layerName(el);
   markFlow(root, null);
   return { root, images: walker.images, warnings: walker.warnings };
