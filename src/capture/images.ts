@@ -25,14 +25,24 @@ const canvasPng = (draw: (canvas: HTMLCanvasElement) => void): Uint8Array => {
   return dataUriBytes(canvas.toDataURL("image/png"));
 };
 
-/** Fetched without credentials; a cross-origin image without CORS fails. */
+/** How long an image may take to download before it is left out, in milliseconds. */
+export const IMAGE_TIMEOUT_MS = 10_000;
+
+/**
+ * Fetched without credentials; a cross-origin image without CORS fails. A slow or hanging host
+ * fails after `timeoutMs`, so one image can't hold up the whole capture.
+ */
 export const urlSource =
-  (url: string): ImageSource =>
+  (url: string, timeoutMs = IMAGE_TIMEOUT_MS): ImageSource =>
   async () => {
     if (url.startsWith("data:")) {
       return dataUriBytes(url);
     }
-    const response = await fetch(url, { mode: "cors", credentials: "omit" });
+    const response = await fetch(url, {
+      mode: "cors",
+      credentials: "omit",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
   };
 

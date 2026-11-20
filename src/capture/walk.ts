@@ -65,6 +65,10 @@ const SKIP_TAGS = new Set([
 
 const MAX_DEPTH = 100;
 
+/** The warning for an image that couldn't be read: blocked cross-origin, or too slow. */
+const IMAGE_LEFT_OUT =
+  "an image was left out (cross-origin without CORS, or too slow)";
+
 export interface Capture {
   readonly root: SnapNode;
   readonly images: ImageStore;
@@ -206,9 +210,7 @@ class Walker {
         scaleModeOf(style.objectFit)
       );
       if (!paint) {
-        this.#warnings.push(
-          "an image was left out (cross-origin without CORS)"
-        );
+        this.#warnings.push(IMAGE_LEFT_OUT);
       }
       return paint;
     }
