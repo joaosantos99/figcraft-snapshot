@@ -19,7 +19,11 @@ import {
 import type { Guid } from "@/src/fig/fields";
 import type { KiwiRecord } from "@/src/fig/kiwi/encode";
 
-const MAX_DEPTH = 100;
+/**
+ * A guard against runaway trees, not a limit layers should reach: the capture stops at 100 levels
+ * (and says so), and the frames auto layout adds hold at most one more level per level.
+ */
+const MAX_DEPTH = 250;
 const MAX_CHARACTERS = 100_000;
 
 /** The parent a layer is emitted into: its auto layout, and its grid tracks' ids. */

@@ -70,6 +70,9 @@ const SKIP_TAGS = new Set([
 
 const MAX_DEPTH = 100;
 
+/** The warning for what the walk cuts off below `MAX_DEPTH`. */
+const TOO_DEEP = `layers nested more than ${MAX_DEPTH} deep were left out`;
+
 /** The warning for elements whose rotation or skew is lost: they paste at their straight box. */
 const TURNED = "rotated or skewed elements were pasted straight";
 
@@ -252,7 +255,11 @@ class Walker {
   ): Promise<SnapNode | null> {
     const style = getComputedStyle(el);
     const rect = el.getBoundingClientRect();
-    if (depth > MAX_DEPTH || !isShown(el, style, rect)) {
+    if (!isShown(el, style, rect)) {
+      return null;
+    }
+    if (depth > MAX_DEPTH) {
+      this.#warnings.push(TOO_DEEP);
       return null;
     }
 

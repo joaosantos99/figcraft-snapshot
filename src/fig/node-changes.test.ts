@@ -196,3 +196,19 @@ describe("styled text runs", () => {
     });
   });
 });
+
+describe("deep trees", () => {
+  it("emits every layer of a tree deeper than the capture's own limit", () => {
+    // GIVEN 150 frames nested one in another, as holder frames can deepen a 100-level capture
+    let root = snapNode({ name: "leaf" });
+    for (let level = 0; level < 149; level += 1) {
+      root = snapNode({ name: `level ${level}`, children: [root] });
+    }
+
+    // WHEN turning it into node changes
+    const changes = nodeChanges(root, "Snapshot");
+
+    // THEN all 150 layers are there, after the document and the page
+    expect(changes).toHaveLength(152);
+  });
+});
