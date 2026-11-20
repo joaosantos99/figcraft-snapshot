@@ -8,7 +8,7 @@ export interface Rgba {
   readonly a: number;
 }
 
-export type ScaleMode = "FILL" | "FIT" | "STRETCH";
+export type ScaleMode = "FILL" | "FIT" | "STRETCH" | "TILE";
 
 export interface GradientStop {
   readonly color: Rgba;
@@ -28,7 +28,13 @@ export type Paint =
       readonly hashHex: string;
       readonly scaleMode: ScaleMode;
       readonly opacity: number;
+      /** With `STRETCH`: maps the layer's unit box to the image's, placing the image in it. */
+      readonly transform?: Affine;
+      /** With `TILE`: each tile's size over the image's size in pixels. */
+      readonly scale?: number;
     };
+
+export type ImagePaint = Extract<Paint, { readonly type: "IMAGE" }>;
 
 export interface Stroke {
   readonly color: Rgba;

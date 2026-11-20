@@ -73,7 +73,8 @@ const paintFields = (paint: Paint): KiwiRecord => {
         image: { hash: hexBytes(paint.hashHex), name: "" },
         imageScaleMode: paint.scaleMode,
         rotation: 0,
-        scale: 1,
+        scale: paint.scale ?? 1,
+        ...(paint.transform ? { transform: matrix(paint.transform) } : {}),
         opacity: 1,
       };
     }

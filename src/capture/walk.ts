@@ -4,6 +4,12 @@ import {
   nearestColor,
   onBackground,
 } from "@/src/capture/background";
+import {
+  cropTransform,
+  firstLayer,
+  imageRect,
+  repeats,
+} from "@/src/capture/background-image";
 import { cssColor } from "@/src/capture/color";
 import {
   backgroundUrl,
@@ -15,6 +21,7 @@ import {
   canvasSource,
   imageElementSource,
   inlineSvgSource,
+  naturalSize,
   urlSource,
 } from "@/src/capture/images";
 import { inlineItems, inlineRun } from "@/src/capture/inline";
@@ -174,13 +181,39 @@ class Walker {
     return [...new Set(this.#warnings)];
   }
 
-  /** A `background-image: url()` as an image fill, counted as left out when it can't be read. */
-  async backgroundImage(url: string): Promise<Paint | null> {
-    const paint = await this.images.paint(urlSource(url), "FILL");
+  /**
+   * A `background-image: url()` as an image fill at its CSS size and position (tiled when it
+   * repeats), counted as left out when it can't be read.
+   */
+  async backgroundImage(
+    url: string,
+    style: CSSStyleDeclaration,
+    box: DOMRect
+  ): Promise<Paint | null> {
+    const paint = await this.images.paint(urlSource(url), "STRETCH");
     if (!paint) {
       this.#warnings.push(IMAGE_LEFT_OUT);
+      return null;
     }
-    return paint;
+    // Placed where `background-size` and `background-position` put it, as CSS draws it.
+    const size = { w: box.width, h: box.height };
+    const natural =
+      (await naturalSize(url)) ?? (await this.images.pixelSize(paint.hashHex));
+    const rect = imageRect(
+      firstLayer(style.backgroundSize),
+      firstLayer(style.backgroundPosition),
+      size,
+      natural
+    );
+    if (repeats(firstLayer(style.backgroundRepeat))) {
+      const pixels = await this.images.pixelSize(paint.hashHex);
+      return {
+        ...paint,
+        scaleMode: "TILE",
+        scale: pixels ? rect.w / pixels.w : 1,
+      };
+    }
+    return { ...paint, transform: cropTransform(rect, size) };
   }
 
   /** Background colour, then background gradient or image, then replaced content. */
@@ -209,7 +242,8 @@ class Walker {
         ? null
         : backgroundUrl(backgroundImage);
       const paint =
-        gradient ?? (url === null ? null : await this.backgroundImage(url));
+        gradient ??
+        (url === null ? null : await this.backgroundImage(url, style, box));
       if (paint) {
         fills.push(paint);
       }

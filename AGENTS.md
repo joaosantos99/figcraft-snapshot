@@ -101,5 +101,5 @@ Then walk `doc.pages` with `doc.node(id)`: `node.layout` (auto layout mode), `no
 - `<textarea>` text is dropped (its text node has no layout box)
 - rotated or skewed elements paste straight, at the box around them (the bar counts them)
 - `row-reverse` / `column-reverse` paste forward
-- radial gradients lose their shape and position
+- tiled background images start at the box's corner: FigCraft's tiles have no offset
 - no SVG fallback on the clipboard yet

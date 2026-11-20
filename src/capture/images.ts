@@ -1,4 +1,5 @@
-import type { Paint, ScaleMode } from "@/src/capture/model";
+import type { Size } from "@/src/capture/background-image";
+import type { ImagePaint, ScaleMode } from "@/src/capture/model";
 import { toBase64 } from "@/src/clipboard/base64";
 import type { ArchiveImage } from "@/src/fig/archive";
 import { sha1 } from "@/src/fig/sha1";
@@ -57,6 +58,29 @@ const loadImage = async (src: string): Promise<HTMLImageElement> => {
   });
   image.src = src;
   return await promise;
+};
+
+/** How long to wait for the browser to report an image's natural size. */
+const NATURAL_SIZE_MS = 3000;
+
+/**
+ * The size the browser gives the image at `url` (CSS pixels, before `background-size`), or `null`
+ * when it has none (an SVG without width and height) or doesn't load in time. The page has
+ * usually loaded it already, so this is quick.
+ */
+export const naturalSize = async (url: string): Promise<Size | null> => {
+  const { promise: timeout, resolve } = Promise.withResolvers<null>();
+  setTimeout(() => {
+    resolve(null);
+  }, NATURAL_SIZE_MS);
+  try {
+    const image = await Promise.race([loadImage(url), timeout]);
+    return image && image.naturalWidth > 0 && image.naturalHeight > 0
+      ? { w: image.naturalWidth, h: image.naturalHeight }
+      : null;
+  } catch {
+    return null;
+  }
 };
 
 /** Whether `bytes` start like a PNG, JPEG, GIF or WebP file, which FigCraft decodes as they are. */
@@ -272,7 +296,7 @@ export class ImageStore {
   async paint(
     source: ImageSource,
     scaleMode: ScaleMode
-  ): Promise<Paint | null> {
+  ): Promise<ImagePaint | null> {
     try {
       const bytes = await source();
       if (!bytes || bytes.length === 0) {
@@ -283,6 +307,24 @@ export class ImageStore {
         this.#images.set(hex, { hex, bytes });
       }
       return { type: "IMAGE", hashHex: hex, scaleMode, opacity: 1 };
+    } catch {
+      return null;
+    }
+  }
+
+  /** The pixel size of a stored image, or `null` when the browser can't decode it. */
+  async pixelSize(hex: string): Promise<Size | null> {
+    const image = this.#images.get(hex);
+    if (!image) {
+      return null;
+    }
+    try {
+      const bitmap = await createImageBitmap(
+        new Blob([new Uint8Array(image.bytes)])
+      );
+      const size = { w: bitmap.width, h: bitmap.height };
+      bitmap.close();
+      return size;
     } catch {
       return null;
     }
