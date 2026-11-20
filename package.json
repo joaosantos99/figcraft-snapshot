@@ -1,6 +1,6 @@
 {
   "name": "figcraft-snapshot",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Capture any element on a web page and paste it into FigCraft as editable layers.",
   "type": "module",
