@@ -1,4 +1,5 @@
 import { captureElement } from "@/src/capture/walk";
+import type { ReadFrame } from "@/src/capture/walk";
 import { figArchive } from "@/src/fig/archive";
 import { encodeCanvas } from "@/src/fig/canvas";
 import { encodeMessage } from "@/src/fig/kiwi/encode";
@@ -25,8 +26,12 @@ const figSchema = (): Schema => {
  * Capture `el` as a `.fig` file FigCraft imports with its layout: flex and grid as auto layout,
  * absolutely positioned elements as absolute layers, everything else at its measured place.
  */
-export const buildFig = async (el: Element, name: string): Promise<FigFile> => {
-  const { root, images, warnings } = await captureElement(el);
+export const buildFig = async (
+  el: Element,
+  name: string,
+  readFrame?: ReadFrame
+): Promise<FigFile> => {
+  const { root, images, warnings } = await captureElement(el, readFrame);
   const message = encodeMessage(figSchema(), "Message", {
     type: "NODE_CHANGES",
     sessionID: 0,

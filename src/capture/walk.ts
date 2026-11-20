@@ -12,6 +12,14 @@ import {
 } from "@/src/capture/background-image";
 import { cssColor } from "@/src/capture/color";
 import {
+  isCanvas,
+  isElement,
+  isIframe,
+  isImage,
+  isText,
+  styleOf,
+} from "@/src/capture/dom";
+import {
   backgroundUrl,
   gradientPaint,
   hasGradient,
@@ -48,6 +56,7 @@ import {
   textElementLayer,
   textLayer,
 } from "@/src/capture/text";
+import type { ArchiveImage } from "@/src/fig/archive";
 
 /** Elements that never paint. */
 const SKIP_TAGS = new Set([
@@ -77,8 +86,13 @@ const SKIP_TAGS = new Set([
 
 const MAX_DEPTH = 100;
 
+const px = (value: string): number => Number.parseFloat(value) || 0;
+
 /** The warning for what the walk cuts off below `MAX_DEPTH`. */
 const TOO_DEEP = `layers nested more than ${MAX_DEPTH} deep were left out`;
+
+/** The warning for iframes whose page can't be read: from another site, without permission. */
+export const OTHER_SITE_FRAME = "iframes from other sites were left out";
 
 /** The warning for elements whose rotation or skew is lost: they paste at their straight box. */
 const TURNED = "rotated or skewed elements were pasted straight";
@@ -115,6 +129,28 @@ const strokeOf = (style: CSSStyleDeclaration): Stroke | null =>
       color: cssColor(color),
     }))
   );
+
+/**
+ * The page's background when its root element has none: `<body>`'s, which the browser paints
+ * over the whole viewport, not just the body's box.
+ */
+const canvasFill = (doc: Document): Paint[] => {
+  const color = cssColor(styleOf(doc.body).backgroundColor);
+  return color
+    ? [{ type: "SOLID", color: { ...color, a: 1 }, opacity: color.a }]
+    : [];
+};
+
+/** A page's root at least as large as the viewport showing it, as its background covers it. */
+const fillViewport = (
+  page: SnapNode,
+  width: number,
+  height: number
+): SnapNode => {
+  page.w = Math.max(page.w, width);
+  page.h = Math.max(page.h, height);
+  return page;
+};
 
 /** Whether the element shows at all: not a non-painting tag, not hidden, not fully transparent. */
 const isShown = (
@@ -176,6 +212,11 @@ interface ParentContext {
 class Walker {
   readonly images = new ImageStore();
   readonly #warnings: string[] = [];
+  readonly #readFrame: ReadFrame | undefined;
+
+  constructor(readFrame?: ReadFrame) {
+    this.#readFrame = readFrame;
+  }
 
   get warnings(): readonly string[] {
     return [...new Set(this.#warnings)];
@@ -252,6 +293,10 @@ class Walker {
     if (content) {
       fills.push(content);
     }
+    // A page's root without a background shows the one the browser paints from <body>.
+    if (fills.length === 0 && el === el.ownerDocument.documentElement) {
+      return canvasFill(el.ownerDocument);
+    }
     return fills;
   }
 
@@ -259,7 +304,7 @@ class Walker {
     el: Element,
     style: CSSStyleDeclaration
   ): Promise<Paint | null> {
-    if (el instanceof HTMLImageElement) {
+    if (isImage(el)) {
       const paint = await this.images.paint(
         imageElementSource(el),
         scaleModeOf(style.objectFit)
@@ -269,7 +314,7 @@ class Walker {
       }
       return paint;
     }
-    if (el instanceof HTMLCanvasElement) {
+    if (isCanvas(el)) {
       return await this.images.paint(canvasSource(el), "FILL");
     }
     if (el.tagName === "svg") {
@@ -289,7 +334,7 @@ class Walker {
     depth: number,
     parentLayout: Layout | null
   ): Promise<SnapNode | null> {
-    const style = getComputedStyle(el);
+    const style = styleOf(el);
     const rect = el.getBoundingClientRect();
     if (!isShown(el, style, rect)) {
       return null;
@@ -310,8 +355,9 @@ class Walker {
     const kind = kindOf({
       isRoot: depth === 0,
       hasElementChildren:
-        inline === null &&
-        [...el.children].some((child) => !SKIP_TAGS.has(child.tagName)),
+        isIframe(el) ||
+        (inline === null &&
+          [...el.children].some((child) => !SKIP_TAGS.has(child.tagName))),
       hasPaint: fills.length > 0 || stroke !== null,
       hasLayout: layout !== null,
       hasText: inline !== null || textNodes.length > 0 || control !== null,
@@ -346,6 +392,11 @@ class Walker {
       ...(positioned ? {} : flexChild(style, parentLayout)),
     });
 
+    if (isIframe(el)) {
+      // The page inside keeps its own layout: no auto layout on the frame around it.
+      await this.walkFrame(el, style, depth, node);
+      return node;
+    }
     if (inline === null) {
       await this.walkContents(
         el,
@@ -354,8 +405,15 @@ class Walker {
         node
       );
     } else {
-      const run = inlineRun(inline, style, rect, characterStyleOf, true);
-      const text = run && textLayer(run, style);
+      const doc = el.ownerDocument;
+      const run = inlineRun(
+        inline,
+        style,
+        rect,
+        (inner) => characterStyleOf(inner, doc),
+        true
+      );
+      const text = run && textLayer(run, style, doc);
       if (text) {
         node.children.push(text);
       }
@@ -370,6 +428,50 @@ class Walker {
     return node;
   }
 
+  /**
+   * The page in a same-site iframe, inside the iframe's frame and clipped to it, where its own
+   * scroll put it. An iframe from another site can't be read: it stays an empty frame.
+   */
+  async walkFrame(
+    frame: HTMLIFrameElement,
+    style: CSSStyleDeclaration,
+    depth: number,
+    node: SnapNode
+  ): Promise<void> {
+    node.clip = true;
+    // The page measures its boxes from the iframe's viewport, inside its border and padding.
+    const left = px(style.borderLeftWidth) + px(style.paddingLeft);
+    const top = px(style.borderTopWidth) + px(style.paddingTop);
+    const root = frame.contentDocument?.documentElement;
+    if (root) {
+      const page = await this.walk(
+        root,
+        new DOMRect(-left, -top, 0, 0),
+        depth + 1,
+        null
+      );
+      if (page) {
+        node.children.push(
+          fillViewport(page, frame.clientWidth, frame.clientHeight)
+        );
+      }
+      return;
+    }
+    // Another site's page: only a script in that frame can read it.
+    const remote = this.#readFrame ? await this.#readFrame(frame) : null;
+    if (!remote) {
+      this.#warnings.push(OTHER_SITE_FRAME);
+      return;
+    }
+    remote.root.x += left;
+    remote.root.y += top;
+    node.children.push(remote.root);
+    for (const image of remote.images) {
+      this.images.add(image);
+    }
+    this.#warnings.push(...remote.warnings);
+  }
+
   /** A form control's text, else the element's text and child elements, as layers. */
   async walkContents(
     el: Element,
@@ -380,7 +482,8 @@ class Walker {
     if (control !== null && parent.textNodes.length === 0) {
       const text = textLayer(
         controlRun(el, parent.style, parent.rect, control),
-        parent.style
+        parent.style,
+        el.ownerDocument
       );
       if (text) {
         node.children.push(text);
@@ -404,15 +507,16 @@ class Walker {
       ...(el.shadowRoot?.childNodes ?? []),
     ]) {
       let layer: SnapNode | null = null;
-      if (child instanceof Text && texts.has(child)) {
+      if (isText(child) && texts.has(child)) {
+        const doc = el.ownerDocument;
         const run = inlineRun(
           [{ node: child, style: parent.style }],
           parent.style,
           parent.rect,
-          characterStyleOf
+          (inner) => characterStyleOf(inner, doc)
         );
-        layer = run ? textLayer(run, parent.style) : null;
-      } else if (child instanceof Element) {
+        layer = run ? textLayer(run, parent.style, doc) : null;
+      } else if (isElement(child)) {
         // One at a time, so images enter the archive in document order and the bytes don't
         // depend on which fetch finishes first.
         // oxlint-disable-next-line no-await-in-loop
@@ -430,9 +534,26 @@ class Walker {
   }
 }
 
+/**
+ * Reads the page in an iframe from another site, which this page can't: `null` when it can't be
+ * read (no permission, no answer).
+ */
+export type ReadFrame = (frame: HTMLIFrameElement) => Promise<FramePage | null>;
+
+/** A page captured in its own frame, to be placed in the iframe that shows it. */
+export interface FramePage {
+  /** The page's root, placed in the frame's viewport where its scroll put it. */
+  readonly root: SnapNode;
+  readonly images: readonly ArchiveImage[];
+  readonly warnings: readonly string[];
+}
+
 /** Capture `el` and what it contains as layers, with their auto layout and images. */
-export const captureElement = async (el: Element): Promise<Capture> => {
-  const walker = new Walker();
+export const captureElement = async (
+  el: Element,
+  readFrame?: ReadFrame
+): Promise<Capture> => {
+  const walker = new Walker(readFrame);
   const layer = await walker.walk(el, el.getBoundingClientRect(), 0, null);
   if (!layer) {
     throw new Error("nothing to capture");
@@ -443,4 +564,29 @@ export const captureElement = async (el: Element): Promise<Capture> => {
   root.name = layerName(el);
   markFlow(root, null);
   return { root, images: walker.images, warnings: walker.warnings };
+};
+
+/**
+ * Capture this frame's whole page for the iframe that shows it, placed in the frame's viewport
+ * where its own scroll put it.
+ */
+export const captureFramePage = async (
+  doc: Document,
+  readFrame?: ReadFrame
+): Promise<FramePage | null> => {
+  const walker = new Walker(readFrame);
+  const root = await walker.walk(
+    doc.documentElement,
+    new DOMRect(0, 0, 0, 0),
+    0,
+    null
+  );
+  const view = doc.defaultView;
+  return root
+    ? {
+        root: fillViewport(root, view?.innerWidth ?? 0, view?.innerHeight ?? 0),
+        images: [...walker.images.values()],
+        warnings: walker.warnings,
+      }
+    : null;
 };

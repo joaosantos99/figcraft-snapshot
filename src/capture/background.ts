@@ -1,4 +1,5 @@
 import { cssColor } from "@/src/capture/color";
+import { styleOf } from "@/src/capture/dom";
 import type { Rgba, SnapNode } from "@/src/capture/model";
 
 /** The first colour in `colors` that shows (alpha above 0), or `null`. */
@@ -11,23 +12,22 @@ export const nearestColor = (colors: Iterable<Rgba | null>): Rgba | null => {
   return null;
 };
 
+/** The element above `el`: its parent, or for a page's root in a same-site iframe, the iframe. */
+const above = (el: Element): Element | null =>
+  el.parentElement ?? el.ownerDocument.defaultView?.frameElement ?? null;
+
 /**
- * The background colours behind `el`, nearest first: its ancestors', and for the page's root
- * element `<body>`'s, which browsers paint the page with when the root has none.
+ * The background colours behind `el`, nearest first: its ancestors', on through the iframes it
+ * sits in, and for the page's root element `<body>`'s, which browsers paint the page with when the
+ * root has none.
  */
 export const ancestorBackgrounds = (el: Element): (Rgba | null)[] => {
   const doc = el.ownerDocument;
   const behind: Element[] = el === doc.documentElement ? [doc.body] : [];
-  for (
-    let parent = el.parentElement;
-    parent !== null;
-    parent = parent.parentElement
-  ) {
+  for (let parent = above(el); parent !== null; parent = above(parent)) {
     behind.push(parent);
   }
-  return behind.map((element) =>
-    cssColor(getComputedStyle(element).backgroundColor)
-  );
+  return behind.map((element) => cssColor(styleOf(element).backgroundColor));
 };
 
 /**

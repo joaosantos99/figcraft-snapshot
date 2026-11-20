@@ -1,3 +1,4 @@
+import { isElement, isHtmlElement, isText, styleOf } from "@/src/capture/dom";
 import type { CharacterStyle } from "@/src/capture/model";
 import { transformText } from "@/src/capture/style";
 import { lineCount } from "@/src/capture/text";
@@ -38,7 +39,7 @@ const isTransparent = (color: string): boolean =>
 
 /** An inline element that is only a change of text style: no box of its own to draw or space. */
 const isPlainInline = (el: Element, style: CSSStyleDeclaration): boolean =>
-  el instanceof HTMLElement &&
+  isHtmlElement(el) &&
   !REPLACED.has(el.tagName) &&
   el.shadowRoot === null &&
   style.display === "inline" &&
@@ -80,14 +81,14 @@ export const inlineItems = (
     parentStyle: CSSStyleDeclaration
   ): boolean => {
     for (const child of parent.childNodes) {
-      if (child instanceof Text) {
+      if (isText(child)) {
         items.push({ node: child, style: parentStyle });
-      } else if (child instanceof Element) {
+      } else if (isElement(child)) {
         if (child.tagName === "BR") {
           items.push("break");
           continue;
         }
-        const childStyle = getComputedStyle(child);
+        const childStyle = styleOf(child);
         if (childStyle.display === "none") {
           continue;
         }
@@ -305,14 +306,14 @@ export const transformOwned = (
  */
 export const styleRuns = (
   owners: readonly number[],
-  styleOf: (owner: number) => CharacterStyle,
+  characterStyleAt: (owner: number) => CharacterStyle,
   base: CharacterStyle
 ): { ids: number[]; styles: CharacterStyle[] } => {
   const baseKey = JSON.stringify(base);
   const styles: CharacterStyle[] = [];
   const idOf = new Map<string, number>([[baseKey, 0]]);
   const ids = owners.map((owner) => {
-    const style = styleOf(owner);
+    const style = characterStyleAt(owner);
     const key = JSON.stringify(style);
     let id = idOf.get(key);
     if (id === undefined) {

@@ -16,7 +16,7 @@ export default defineConfig({
     },
     {
       // CSS values like `12px` need parseFloat: `Number("12px")` is NaN.
-      files: ["src/capture/**", "src/fig/**"],
+      files: ["src/capture/**", "src/fig/**", "src/picker/**"],
       rules: { "unicorn/prefer-number-coercion": "off" },
     },
   ],

@@ -37,6 +37,8 @@ After adding or renaming an entrypoint, run `bunx wxt prepare` before `compile`:
 - `src/capture/`: DOM → layer tree (`SnapNode`): colours, gradients, styles, layout, images, text
 - `src/fig/`: layer tree → `.fig` file. `kiwi/` is the binary encoding, `node-changes.ts` the layers as FigCraft records, `build.ts` the entry (`buildFig`)
 - `src/clipboard/`: puts the `.fig` on the clipboard the way FigCraft pastes it
+- `entrypoints/frame.content.ts`, `src/frames/`: reading iframes from other sites. The page posts the iframe a random request id; the extension's script in the frame captures its page and sends it to the background, which hands it only to the frame that registered that id. Layers never travel by `postMessage`, so the embedding page can't read what the browser keeps from it
+- `entrypoints/allow/`: the Allow button the picker's bar embeds to ask for that permission (permissions can only be requested from an extension page, on a click)
 
 ## Conventions
 
@@ -44,7 +46,8 @@ After adding or renaming an entrypoint, run `bunx wxt prepare` before `compile`:
 - **Tests** sit next to the code as `*.test.ts`, one behaviour per test, with `// GIVEN`, `// WHEN` and `// THEN` sections.
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (commitlint enforces it): a subject line only. release-please derives versions from them, so never edit `version` or `CHANGELOG.md` by hand.
 - **Manifest versions** are 1 to 4 integers and every store upload must be higher than the last; no prerelease versions.
-- **Permissions** stay `activeTab` + `scripting`: no host permissions, nothing on page load, no remote code.
+- **Permissions** are `activeTab` + `scripting`, plus `<all_urls>` as an _optional_ host permission, asked for only when a copy meets an iframe from another site. Nothing runs on page load, and there is no remote code.
+- **Same-site iframes** are read through `contentDocument`. Their nodes come from another window, so use the checks in `src/capture/dom.ts` (node types, tag names) and `styleOf`, never `instanceof` or the global `getComputedStyle`.
 - **The background is stopped after ~30 s idle**: keep no state in memory. Run effects in listeners with `Effect.runFork`, never hand a listener a promise.
 - **`main` must not await the picker**: `executeScript` waits for what `main` returns.
 

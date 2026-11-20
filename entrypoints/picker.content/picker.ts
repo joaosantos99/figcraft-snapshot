@@ -1,11 +1,11 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 
+import { hoverTarget, pageRect, sameSiteFrames } from "@/src/picker/frames";
 import { isApple, wholePageShortcut } from "@/src/picker/messages";
 import {
   STEP_KEYS,
   describeElement,
-  isPickable,
   isWholePageShortcut,
   stepFrom,
 } from "@/src/picker/target";
@@ -19,9 +19,13 @@ export interface Picked {
   readonly status: (message: string) => void;
   /** Show `message` in the bar, then take the overlay down. */
   readonly notify: (message: string) => void;
+  /** Show `message` with the extension page at `url` (a button) in the bar, until `notify`. */
+  readonly offer: (message: string, url: string) => void;
 }
 
 const NOTICE_MS = 3200;
+/** How long an offer stays in the bar when nothing answers it. */
+const OFFER_MS = 30_000;
 
 const div = (className: string): HTMLDivElement => {
   const el = document.createElement("div");
@@ -80,22 +84,31 @@ export const openPicker = async (
   });
   ui.mount();
 
-  const root = document.documentElement;
   const apple = isApple(navigator.userAgent);
-  const { cursor } = root.style;
-  root.style.cursor = "crosshair";
+  // The page and the same-site iframes in it: each gets the pointer and keys over itself.
+  const windows = [window, ...sameSiteFrames(window)];
+  const cursors = windows.map((win) => {
+    const { style } = win.document.documentElement;
+    const { cursor } = style;
+    style.cursor = "crosshair";
+    return () => {
+      style.cursor = cursor;
+    };
+  });
 
   const listening = new AbortController();
   const stopListening = () => {
     listening.abort();
-    root.style.cursor = cursor;
+    for (const restore of cursors) {
+      restore();
+    }
   };
   ctx.onInvalidated(stopListening);
 
   let target: Element | undefined;
   const show = (el: Element) => {
     target = el;
-    const rect = el.getBoundingClientRect();
+    const rect = pageRect(el);
     box.style.left = `${rect.left - 1}px`;
     box.style.top = `${rect.top - 1}px`;
     box.style.width = `${rect.width + 2}px`;
@@ -133,83 +146,98 @@ export const openPicker = async (
           ui.remove();
         }, NOTICE_MS);
       },
+      offer: (message, url) => {
+        const button = document.createElement("iframe");
+        button.className = "offer";
+        button.src = url;
+        bar.replaceChildren(message, button);
+        ctx.setTimeout(() => {
+          ui.remove();
+        }, OFFER_MS);
+      },
     });
   };
 
   const options = { capture: true, signal: listening.signal } as const;
   const passive = { ...options, passive: true } as const;
 
-  window.addEventListener(
-    "pointermove",
-    (event) => {
-      const el = document.elementFromPoint(event.clientX, event.clientY);
-      if (el && el !== target && isPickable(el)) {
-        show(el);
+  const onKey = (event: KeyboardEvent) => {
+    const step = STEP_KEYS[event.key];
+    if (!step && event.key !== "Enter" && event.key !== "Escape") {
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.key === "Escape") {
+      cancel();
+    } else if (isWholePageShortcut(event, apple)) {
+      pick(document.documentElement);
+    } else if (target && event.key === "Enter") {
+      pick(target);
+    } else if (target && step) {
+      const next = stepFrom(target, step);
+      if (next) {
+        show(next);
       }
-    },
-    passive
-  );
-
-  // The page never sees the clicks that pick.
-  for (const type of [
-    "pointerdown",
-    "mousedown",
-    "pointerup",
-    "mouseup",
-  ] as const) {
-    window.addEventListener(
-      type,
-      (event) => {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      },
-      options
-    );
-  }
-  window.addEventListener(
-    "click",
-    (event) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (target) {
-        pick(target);
-      }
-    },
-    options
-  );
-
-  window.addEventListener(
-    "keydown",
-    (event) => {
-      const step = STEP_KEYS[event.key];
-      if (!step && event.key !== "Enter" && event.key !== "Escape") {
-        return;
-      }
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (event.key === "Escape") {
-        cancel();
-      } else if (isWholePageShortcut(event, apple)) {
-        pick(document.documentElement);
-      } else if (target && event.key === "Enter") {
-        pick(target);
-      } else if (target && step) {
-        const next = stepFrom(target, step);
-        if (next) {
-          show(next);
-        }
-      }
-    },
-    options
-  );
+    }
+  };
 
   const follow = () => {
     if (target) {
       show(target);
     }
   };
-  window.addEventListener("scroll", follow, passive);
-  window.addEventListener("resize", follow, passive);
+
+  const listen = (win: Window) => {
+    win.addEventListener(
+      "pointermove",
+      (event) => {
+        const el = hoverTarget(
+          win,
+          event.clientX,
+          event.clientY,
+          target?.ownerDocument ?? document
+        );
+        if (el && el !== target) {
+          show(el);
+        }
+      },
+      passive
+    );
+    // The page never sees the clicks that pick.
+    for (const type of [
+      "pointerdown",
+      "mousedown",
+      "pointerup",
+      "mouseup",
+    ] as const) {
+      win.addEventListener(
+        type,
+        (event) => {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        },
+        options
+      );
+    }
+    win.addEventListener(
+      "click",
+      (event) => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (target) {
+          pick(target);
+        }
+      },
+      options
+    );
+    win.addEventListener("keydown", onKey, options);
+    win.addEventListener("scroll", follow, passive);
+    win.addEventListener("resize", follow, passive);
+  };
+  for (const win of windows) {
+    listen(win);
+  }
 
   return await promise;
 };

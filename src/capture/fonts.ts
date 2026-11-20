@@ -87,34 +87,41 @@ export const platformOf = (userAgent: string): Platform => {
 const SAMPLE = "mmmmmmmmmmlli1WQ@#";
 const BASELINES = ["monospace", "serif"] as const;
 
-let context: CanvasRenderingContext2D | null | undefined;
-const available = new Map<string, boolean>();
+/** A canvas to measure text with, and what it found, per document: each has its own fonts. */
+const contexts = new WeakMap<Document, CanvasRenderingContext2D | null>();
+const found = new WeakMap<Document, Map<string, boolean>>();
 
 /**
- * Whether the browser has `family`, installed or loaded as a web font: text in it measures
- * differently from the generic fallbacks it would otherwise get.
+ * Whether `doc` has `family`, installed or loaded as a web font: text in it measures differently
+ * from the generic fallbacks it would otherwise get. Each document has its own web fonts, so a
+ * same-site iframe's are looked up in its own document.
  */
-export const isFontAvailable = (family: string): boolean => {
-  const known = available.get(family);
-  if (known !== undefined) {
-    return known;
+export const isFontAvailable = (
+  family: string,
+  doc: Document = document
+): boolean => {
+  const known = found.get(doc) ?? new Map<string, boolean>();
+  found.set(doc, known);
+  const cached = known.get(family);
+  if (cached !== undefined) {
+    return cached;
   }
-  context ??= document.createElement("canvas").getContext("2d");
+  if (!contexts.has(doc)) {
+    contexts.set(doc, doc.createElement("canvas").getContext("2d"));
+  }
+  const context = contexts.get(doc);
   if (!context) {
     return true;
   }
   const width = (font: string): number => {
-    if (context) {
-      context.font = font;
-      return context.measureText(SAMPLE).width;
-    }
-    return 0;
+    context.font = font;
+    return context.measureText(SAMPLE).width;
   };
   const quoted = `"${family.replaceAll('"', "")}"`;
-  const found = BASELINES.some(
+  const has = BASELINES.some(
     (generic) =>
       width(`32px ${quoted}, ${generic}`) !== width(`32px ${generic}`)
   );
-  available.set(family, found);
-  return found;
+  known.set(family, has);
+  return has;
 };

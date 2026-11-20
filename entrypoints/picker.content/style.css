@@ -65,3 +65,14 @@
 [hidden] {
   display: none !important;
 }
+
+/* The extension page the bar embeds for a button: the only part of the overlay that takes clicks. */
+.offer {
+  width: 72px;
+  height: 24px;
+  margin-left: 10px;
+  border: 0;
+  vertical-align: middle;
+  pointer-events: auto;
+  color-scheme: normal;
+}

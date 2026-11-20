@@ -28,3 +28,7 @@ export const copiedMessage = (
 /** The bar's message when the snapshot couldn't be copied. */
 export const failedMessage = (error: unknown): string =>
   `Couldn't copy the snapshot: ${error instanceof Error ? error.message : String(error)}`;
+
+/** The bar's message when a copy left out iframes from other sites for lack of permission. */
+export const OTHER_SITES_OFFER =
+  "Copied without the iframes from other sites. Include them?";

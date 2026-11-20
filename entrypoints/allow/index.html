@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Allow iframes from other sites</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        font:
+          600 12px/1 -apple-system,
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+      }
+      button {
+        width: 100%;
+        height: 24px;
+        border: 0;
+        border-radius: 999px;
+        background: #5eead4;
+        color: #0f172a;
+        font: inherit;
+        cursor: pointer;
+      }
+      button:disabled {
+        background: #334155;
+        color: #94a3b8;
+        cursor: default;
+      }
+    </style>
+  </head>
+  <body>
+    <button id="allow" type="button">Allow</button>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

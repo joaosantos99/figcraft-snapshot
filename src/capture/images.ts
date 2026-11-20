@@ -1,4 +1,5 @@
 import type { Size } from "@/src/capture/background-image";
+import { isElement, styleOf } from "@/src/capture/dom";
 import type { ImagePaint, ScaleMode } from "@/src/capture/model";
 import { toBase64 } from "@/src/clipboard/base64";
 import type { ArchiveImage } from "@/src/fig/archive";
@@ -218,7 +219,7 @@ export const standaloneSvg = (
   box: { readonly width: number; readonly height: number }
 ): string | null => {
   const clone = svg.cloneNode(true);
-  if (!(clone instanceof Element)) {
+  if (!isElement(clone)) {
     return null;
   }
   const originals = [svg, ...svg.querySelectorAll("*")];
@@ -226,7 +227,7 @@ export const standaloneSvg = (
   for (const [i, copy] of copies.entries()) {
     const original = originals[i];
     if (original !== undefined) {
-      const computed = getComputedStyle(original);
+      const computed = styleOf(original);
       copy.setAttribute(
         "style",
         SVG_PAINT.map(
@@ -309,6 +310,13 @@ export class ImageStore {
       return { type: "IMAGE", hashHex: hex, scaleMode, opacity: 1 };
     } catch {
       return null;
+    }
+  }
+
+  /** Keep an image another frame captured. */
+  add(image: ArchiveImage): void {
+    if (!this.#images.has(image.hex)) {
+      this.#images.set(image.hex, image);
     }
   }
 

@@ -1,4 +1,5 @@
 import { cssColor } from "@/src/capture/color";
+import { isInput, isSelect, isText, isTextArea } from "@/src/capture/dom";
 import { isFontAvailable, pickFamily, platformOf } from "@/src/capture/fonts";
 import { snapNode } from "@/src/capture/model";
 import type { CharacterStyle, SnapNode, TextStyle } from "@/src/capture/model";
@@ -25,13 +26,13 @@ const NON_TEXT_INPUTS = new Set([
 
 /** What a form control shows as text (its value, else its placeholder), or `null` for other elements. */
 export const controlText = (el: Element): string | null => {
-  if (el instanceof HTMLSelectElement) {
+  if (isSelect(el)) {
     return el.selectedOptions[0]?.text ?? "";
   }
-  if (el instanceof HTMLTextAreaElement) {
+  if (isTextArea(el)) {
     return el.value || el.placeholder;
   }
-  if (el instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(el.type)) {
+  if (isInput(el) && !NON_TEXT_INPUTS.has(el.type)) {
     return el.type === "password"
       ? "•".repeat(el.value.length)
       : el.value || el.placeholder;
@@ -42,8 +43,7 @@ export const controlText = (el: Element): string | null => {
 /** The element's own text nodes that hold more than whitespace. */
 export const ownTextNodes = (el: Element): Text[] =>
   [...el.childNodes].filter(
-    (node): node is Text =>
-      node instanceof Text && (node.nodeValue ?? "").trim() !== ""
+    (node): node is Text => isText(node) && (node.nodeValue ?? "").trim() !== ""
   );
 
 export interface TextRun {
@@ -79,7 +79,7 @@ export const controlRun = (
       w: Math.max(1, rect.width - left),
       h: rect.height - top,
     },
-    wraps: el instanceof HTMLTextAreaElement,
+    wraps: isTextArea(el),
     characterStyleIds: [],
     characterStyles: [],
   };
@@ -103,12 +103,13 @@ const BLACK = { r: 0, g: 0, b: 0, a: 1 };
 
 /** The parts of a computed style that can change inside one text layer. */
 export const characterStyleOf = (
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  doc: Document
 ): CharacterStyle => ({
   family: pickFamily(
     style.fontFamily,
     platformOf(navigator.userAgent),
-    isFontAvailable
+    (family) => isFontAvailable(family, doc)
   ),
   style: faceStyle(
     fontWeightOf(style.fontWeight),
@@ -123,9 +124,10 @@ export const characterStyleOf = (
 
 export const textStyleOf = (
   run: TextRun,
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  doc: Document
 ): TextStyle => ({
-  ...characterStyleOf(style),
+  ...characterStyleOf(style, doc),
   chars: run.chars,
   paragraphs: Math.max(1, run.chars.split("\n").length),
   // FigCraft may draw the text in a wider font than the page: a single line grows instead of
@@ -140,7 +142,8 @@ export const textStyleOf = (
 /** A text layer for `run` in the element's style; `null` when it has no characters. */
 export const textLayer = (
   run: TextRun,
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  doc: Document
 ): SnapNode | null => {
   if (run.chars === "") {
     return null;
@@ -152,7 +155,7 @@ export const textLayer = (
     y: run.box.y,
     w: run.box.w || 1,
     h: run.box.h || 1,
-    text: textStyleOf(run, style),
+    text: textStyleOf(run, style, doc),
   });
 };
 
