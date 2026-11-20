@@ -1,13 +1,36 @@
 import type { Paint, ScaleMode } from "@/src/capture/model";
+import { toBase64 } from "@/src/clipboard/base64";
 import type { ArchiveImage } from "@/src/fig/archive";
 
 /** Where an image's bytes come from; `null` (or a throw) when they can't be read. */
 export type ImageSource = () => Uint8Array | null | Promise<Uint8Array | null>;
 
-/** The bytes of a base64 `data:` URI. */
+/** Percent-encoded text as bytes: `%XX` is that byte, anything else its UTF-8. */
+const percentBytes = (text: string): Uint8Array => {
+  const encoder = new TextEncoder();
+  const bytes: number[] = [];
+  for (let i = 0; i < text.length;) {
+    const hex = text.slice(i + 1, i + 3);
+    if (text[i] === "%" && /^[\da-f]{2}$/iu.test(hex)) {
+      bytes.push(Number.parseInt(hex, 16));
+      i += 3;
+    } else {
+      const char = String.fromCodePoint(text.codePointAt(i) ?? 0);
+      bytes.push(...encoder.encode(char));
+      i += char.length;
+    }
+  }
+  return new Uint8Array(bytes);
+};
+
+/** The bytes of a `data:` URI: base64 when its header says so, else percent-encoded. */
 export const dataUriBytes = (uri: string): Uint8Array => {
-  const binary = atob(uri.slice(uri.indexOf(",") + 1));
-  return Uint8Array.from(binary, (char) => char.codePointAt(0) ?? 0);
+  const comma = uri.indexOf(",");
+  const body = uri.slice(comma + 1);
+  if (/;base64$/iu.test(uri.slice(0, comma))) {
+    return Uint8Array.from(atob(body), (char) => char.codePointAt(0) ?? 0);
+  }
+  return percentBytes(body);
 };
 
 export const sha1Hex = async (bytes: Uint8Array): Promise<string> => {
@@ -25,6 +48,66 @@ const canvasPng = (draw: (canvas: HTMLCanvasElement) => void): Uint8Array => {
   return dataUriBytes(canvas.toDataURL("image/png"));
 };
 
+const loadImage = async (src: string): Promise<HTMLImageElement> => {
+  const image = new Image();
+  const { promise, resolve, reject } =
+    Promise.withResolvers<HTMLImageElement>();
+  image.addEventListener("load", () => {
+    resolve(image);
+  });
+  image.addEventListener("error", () => {
+    reject(new Error("the image did not load"));
+  });
+  image.src = src;
+  return await promise;
+};
+
+/** Whether `bytes` start like a PNG, JPEG, GIF or WebP file, which FigCraft decodes as they are. */
+export const isRasterImage = (bytes: Uint8Array): boolean => {
+  const startsWith = (signature: readonly number[], at = 0) =>
+    signature.every((byte, i) => bytes[at + i] === byte);
+  return (
+    startsWith([0x89, 0x50, 0x4e, 0x47]) ||
+    startsWith([0xff, 0xd8, 0xff]) ||
+    startsWith([0x47, 0x49, 0x46, 0x38]) ||
+    (startsWith([0x52, 0x49, 0x46, 0x46]) &&
+      startsWith([0x57, 0x45, 0x42, 0x50], 8))
+  );
+};
+
+/** Pixels per CSS pixel when an image FigCraft can't decode is redrawn, so it stays sharp. */
+const REDRAW_SCALE = 2;
+
+/**
+ * `bytes` as FigCraft can decode them: raster files as they are; anything else (SVG, and formats
+ * only the browser knows) drawn by the browser into a PNG at twice its size. `type` is the MIME
+ * type the bytes came with.
+ */
+export const decodable = async (
+  bytes: Uint8Array,
+  type: string
+): Promise<Uint8Array> => {
+  if (isRasterImage(bytes)) {
+    return bytes;
+  }
+  const declared = type.split(";")[0]?.trim() ?? "";
+  const mime =
+    declared === "" || declared === "application/octet-stream"
+      ? "image/svg+xml"
+      : declared;
+  const image = await loadImage(`data:${mime};base64,${toBase64(bytes)}`);
+  return canvasPng((canvas) => {
+    canvas.width = Math.ceil((image.naturalWidth || 300) * REDRAW_SCALE);
+    canvas.height = Math.ceil((image.naturalHeight || 150) * REDRAW_SCALE);
+    canvas
+      .getContext("2d")
+      ?.drawImage(image, 0, 0, canvas.width, canvas.height);
+  });
+};
+
+/** The MIME type a `data:` URI declares. */
+const dataUriType = (uri: string): string => uri.slice(5, uri.indexOf(","));
+
 /** How long an image may take to download before it is left out, in milliseconds. */
 export const IMAGE_TIMEOUT_MS = 10_000;
 
@@ -36,14 +119,18 @@ export const urlSource =
   (url: string, timeoutMs = IMAGE_TIMEOUT_MS): ImageSource =>
   async () => {
     if (url.startsWith("data:")) {
-      return dataUriBytes(url);
+      return await decodable(dataUriBytes(url), dataUriType(url));
     }
     const response = await fetch(url, {
       mode: "cors",
       credentials: "omit",
       signal: AbortSignal.timeout(timeoutMs),
     });
-    return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
+    if (!response.ok) {
+      return null;
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return await decodable(bytes, response.headers.get("content-type") ?? "");
   };
 
 /** The image as decoded on the page, else fetched from its source. */
@@ -69,20 +156,6 @@ export const canvasSource =
   (canvas: HTMLCanvasElement): ImageSource =>
   () =>
     dataUriBytes(canvas.toDataURL("image/png"));
-
-const loadImage = async (src: string): Promise<HTMLImageElement> => {
-  const image = new Image();
-  const { promise, resolve, reject } =
-    Promise.withResolvers<HTMLImageElement>();
-  image.addEventListener("load", () => {
-    resolve(image);
-  });
-  image.addEventListener("error", () => {
-    reject(new Error("the SVG did not load as an image"));
-  });
-  image.src = src;
-  return await promise;
-};
 
 const utf8Base64 = (text: string): string => {
   let binary = "";
