@@ -82,26 +82,102 @@ const utf8Base64 = (text: string): string => {
   return btoa(binary);
 };
 
-/** An inline `<svg>` rasterised at its size on the page. */
+/** The SVG properties the page's CSS can set, which an SVG drawn as an image no longer gets. */
+const SVG_PAINT = [
+  "fill",
+  "fill-opacity",
+  "fill-rule",
+  "stroke",
+  "stroke-width",
+  "stroke-opacity",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-miterlimit",
+  "stroke-dasharray",
+  "stroke-dashoffset",
+  "opacity",
+  "color",
+  "display",
+  "visibility",
+] as const;
+
+/** Rasterised at this many pixels per CSS pixel, so it stays sharp when zoomed. */
+const SVG_SCALE = 2;
+
+/**
+ * `svg` as a standalone document: each element with the paint the page's CSS gave it (an SVG
+ * drawn as an image gets none of it, and `currentColor` would turn black), the root without the
+ * page's positioning and at its size on the page, and the symbols its `<use>`s point to.
+ */
+export const standaloneSvg = (
+  svg: Element,
+  box: { readonly width: number; readonly height: number }
+): string | null => {
+  const clone = svg.cloneNode(true);
+  if (!(clone instanceof Element)) {
+    return null;
+  }
+  const originals = [svg, ...svg.querySelectorAll("*")];
+  const copies = [clone, ...clone.querySelectorAll("*")];
+  for (const [i, copy] of copies.entries()) {
+    const original = originals[i];
+    if (original !== undefined) {
+      const computed = getComputedStyle(original);
+      copy.setAttribute(
+        "style",
+        SVG_PAINT.map(
+          (property) => `${property}:${computed.getPropertyValue(property)}`
+        ).join(";")
+      );
+    }
+  }
+  for (const script of clone.querySelectorAll("script")) {
+    script.remove();
+  }
+  const referenced = [...clone.querySelectorAll("use")]
+    .map((use) =>
+      (
+        use.getAttribute("href") ??
+        use.getAttribute("xlink:href") ??
+        ""
+      ).replace(/^#/u, "")
+    )
+    .filter(
+      (id) => id !== "" && clone.querySelector(`#${CSS.escape(id)}`) === null
+    )
+    .map((id) => svg.ownerDocument.querySelector(`#${CSS.escape(id)}`))
+    .filter((symbol) => symbol !== null);
+  if (referenced.length > 0) {
+    const defs = svg.ownerDocument.createElementNS(
+      "http://www.w3.org/2000/svg",
+      "defs"
+    );
+    defs.append(...referenced.map((symbol) => symbol.cloneNode(true)));
+    clone.prepend(defs);
+  }
+  clone.setAttribute("width", String(box.width));
+  clone.setAttribute("height", String(box.height));
+  // An SVG loaded as an image is parsed as XML: it needs its namespaces.
+  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+  return new XMLSerializer().serializeToString(clone);
+};
+
+/** An inline `<svg>` rasterised as the page draws it, at its size on the page. */
 export const inlineSvgSource =
   (svg: Element): ImageSource =>
   async () => {
-    const clone = svg.cloneNode(true);
-    if (!(clone instanceof Element)) {
+    const box = svg.getBoundingClientRect();
+    const markup = standaloneSvg(svg, box);
+    if (markup === null || box.width <= 0 || box.height <= 0) {
       return null;
     }
-    for (const script of clone.querySelectorAll("script")) {
-      script.remove();
-    }
-    // An SVG loaded as an image is parsed as XML: it needs its namespace.
-    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
     const image = await loadImage(
-      `data:image/svg+xml;base64,${utf8Base64(clone.outerHTML)}`
+      `data:image/svg+xml;base64,${utf8Base64(markup)}`
     );
-    const box = svg.getBoundingClientRect();
     return canvasPng((canvas) => {
-      canvas.width = Math.max(1, box.width) || image.naturalWidth || 64;
-      canvas.height = Math.max(1, box.height) || image.naturalHeight || 64;
+      canvas.width = Math.ceil(box.width * SVG_SCALE);
+      canvas.height = Math.ceil(box.height * SVG_SCALE);
       canvas
         .getContext("2d")
         ?.drawImage(image, 0, 0, canvas.width, canvas.height);
