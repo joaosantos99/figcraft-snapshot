@@ -1,3 +1,4 @@
+import { autoLayoutOf } from "@/src/capture/autolayout";
 import { cssColor } from "@/src/capture/color";
 import {
   backgroundUrl,
@@ -12,7 +13,7 @@ import {
   urlSource,
 } from "@/src/capture/images";
 import { inlineItems, inlineRun } from "@/src/capture/inline";
-import { fitFlexSpacing, layoutOf, markFlow } from "@/src/capture/layout";
+import { layoutOf, markFlow, paddingOf } from "@/src/capture/layout";
 import { snapNode } from "@/src/capture/model";
 import type {
   Layout,
@@ -287,7 +288,7 @@ class Walker {
         node
       );
     } else {
-      const run = inlineRun(inline, style, rect, characterStyleOf);
+      const run = inlineRun(inline, style, rect, characterStyleOf, true);
       const text = run && textLayer(run, style);
       if (text) {
         node.children.push(text);
@@ -297,8 +298,8 @@ class Walker {
     if (kind === "TEXT") {
       return textElementLayer(node);
     }
-    if (node.layout !== null && node.layout.mode !== "GRID") {
-      node.layout = fitFlexSpacing(node.layout, node, node.children);
+    if (kind === "FRAME") {
+      node.layout = autoLayoutOf(node, layout, paddingOf(style));
     }
     return node;
   }

@@ -323,13 +323,16 @@ const drawnBox = (items: readonly InlineItem[]): DOMRect | null => {
 /**
  * `items` as one run of text in the element at `rect` with computed `style`: its characters, line
  * breaks and styled stretches, placed where the browser drew them. Text on several lines fills the
- * element's content box, as it does on the page. `null` when nothing was drawn.
+ * element's content box, as it does on the page. With `ownsElement` (the element holds only this
+ * text), the run also takes the content box's height: its line boxes, which is how FigCraft sizes
+ * text too, where the glyphs alone are shorter. `null` when nothing was drawn.
  */
 export const inlineRun = (
   items: readonly InlineItem[],
   style: CSSStyleDeclaration,
   rect: DOMRect,
-  characterStyleOf: (style: CSSStyleDeclaration) => CharacterStyle
+  characterStyleOf: (style: CSSStyleDeclaration) => CharacterStyle,
+  ownsElement = false
 ): TextRun | null => {
   const box = drawnBox(items);
   if (box === null) {
@@ -362,13 +365,15 @@ export const inlineRun = (
   const wraps = text.chars.includes("\n");
   const left = px(style.borderLeftWidth) + px(style.paddingLeft);
   const right = px(style.borderRightWidth) + px(style.paddingRight);
+  const top = px(style.borderTopWidth) + px(style.paddingTop);
+  const bottom = px(style.borderBottomWidth) + px(style.paddingBottom);
   return {
     chars: text.chars,
     box: {
       x: wraps ? left : box.left - rect.left,
-      y: box.top - rect.top,
+      y: ownsElement ? top : box.top - rect.top,
       w: wraps ? rect.width - left - right : box.width,
-      h: box.height,
+      h: ownsElement ? rect.height - top - bottom : box.height,
     },
     wraps,
     characterStyleIds: runs.ids,
