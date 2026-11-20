@@ -11,7 +11,7 @@ import {
   inlineSvgSource,
   urlSource,
 } from "@/src/capture/images";
-import { layoutOf, markFlow } from "@/src/capture/layout";
+import { fitFlexSpacing, layoutOf, markFlow } from "@/src/capture/layout";
 import { snapNode } from "@/src/capture/model";
 import type {
   Layout,
@@ -22,11 +22,12 @@ import type {
 } from "@/src/capture/model";
 import { radiusOf, scaleModeOf } from "@/src/capture/style";
 import {
+  controlRun,
   controlText,
   ownTextNodes,
   textElementLayer,
   textLayer,
-  textRuns,
+  textNodeRun,
 } from "@/src/capture/text";
 
 /** Elements that never paint. */
@@ -144,6 +145,14 @@ const flexChild = (
       (style.alignSelf === "auto" && parentLayout.stretchChildren),
   };
 };
+
+/** What an element's children are laid out in. */
+interface ParentContext {
+  readonly style: CSSStyleDeclaration;
+  readonly rect: DOMRect;
+  readonly textNodes: readonly Text[];
+  readonly depth: number;
+}
 
 class Walker {
   readonly images = new ImageStore();
@@ -266,35 +275,52 @@ class Walker {
       ...(positioned ? {} : flexChild(style, parentLayout)),
     });
 
-    for (const run of textRuns(el, style, rect, control, textNodes)) {
-      const text = textLayer(run, style);
+    if (control !== null && textNodes.length === 0) {
+      const text = textLayer(controlRun(el, style, rect, control), style);
       if (text) {
         node.children.push(text);
       }
     }
+    await this.walkChildren(el, { style, rect, textNodes, depth }, node);
 
     if (kind === "TEXT") {
-      const layer = textElementLayer(node);
-      if (layer !== node) {
-        return layer;
-      }
+      return textElementLayer(node);
     }
-
-    await this.walkChildren(el, rect, depth, node);
+    if (node.layout !== null && node.layout.mode !== "GRID") {
+      node.layout = fitFlexSpacing(node.layout, node, node.children);
+    }
     return node;
   }
 
+  /**
+   * The element's text and child elements as layers, in page order, so auto layout places them
+   * as the browser did (an icon before its label stays before it).
+   */
   async walkChildren(
     el: Element,
-    rect: DOMRect,
-    depth: number,
+    parent: ParentContext,
     node: SnapNode
   ): Promise<void> {
-    for (const child of [...el.children, ...(el.shadowRoot?.children ?? [])]) {
-      // One at a time, so images enter the archive in document order and the bytes don't depend
-      // on which fetch finishes first.
-      // oxlint-disable-next-line no-await-in-loop
-      const layer = await this.walk(child, rect, depth + 1, node.layout);
+    const texts = new Set<Node>(parent.textNodes);
+    for (const child of [
+      ...el.childNodes,
+      ...(el.shadowRoot?.childNodes ?? []),
+    ]) {
+      let layer: SnapNode | null = null;
+      if (child instanceof Text && texts.has(child)) {
+        const run = textNodeRun(child, parent.style, parent.rect);
+        layer = run ? textLayer(run, parent.style) : null;
+      } else if (child instanceof Element) {
+        // One at a time, so images enter the archive in document order and the bytes don't
+        // depend on which fetch finishes first.
+        // oxlint-disable-next-line no-await-in-loop
+        layer = await this.walk(
+          child,
+          parent.rect,
+          parent.depth + 1,
+          node.layout
+        );
+      }
       if (layer) {
         node.children.push(layer);
       }

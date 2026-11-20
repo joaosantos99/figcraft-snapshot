@@ -111,6 +111,8 @@ export interface TextStyle {
   /** The face's style name, like `Regular`, `SemiBold` or `Bold Italic`. */
   readonly style: string;
   readonly size: number;
+  /** Single lines grow in width, wrapped text in height. */
+  readonly autoResize: "WIDTH_AND_HEIGHT" | "HEIGHT";
   readonly lineHeight: LengthValue;
   readonly letterSpacing: LengthValue;
   readonly case: "ORIGINAL" | "UPPER" | "LOWER" | "TITLE";

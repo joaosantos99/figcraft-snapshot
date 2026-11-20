@@ -10,6 +10,8 @@ import {
   transformText,
 } from "@/src/capture/style";
 
+const px = (value: string): number => Number.parseFloat(value) || 0;
+
 /** Input types whose value isn't text. */
 const NON_TEXT_INPUTS = new Set([
   "checkbox",
@@ -55,52 +57,62 @@ export interface TextRun {
     readonly w: number;
     readonly h: number;
   };
+  /** Whether the browser wrapped it onto more than one line. */
+  readonly wraps: boolean;
 }
 
-/**
- * The text the element shows: its control text placed inside its padding, or one run per text
- * node, measured where the browser laid it out.
- */
-export const textRuns = (
+/** A form control's text, placed inside its padding. */
+export const controlRun = (
   el: Element,
   style: CSSStyleDeclaration,
   rect: DOMRect,
-  control: string | null,
-  textNodes: readonly Text[]
-): TextRun[] => {
-  if (control !== null && textNodes.length === 0) {
-    const left = Number.parseFloat(style.paddingLeft) || 0;
-    const top = Number.parseFloat(style.paddingTop) || 0;
-    return [
-      {
-        chars: control,
-        box: {
-          x: left,
-          y: top,
-          w: Math.max(1, rect.width - left),
-          h: rect.height - top,
-        },
-      },
-    ];
+  control: string
+): TextRun => {
+  const left = Number.parseFloat(style.paddingLeft) || 0;
+  const top = Number.parseFloat(style.paddingTop) || 0;
+  return {
+    chars: control,
+    box: {
+      x: left,
+      y: top,
+      w: Math.max(1, rect.width - left),
+      h: rect.height - top,
+    },
+    wraps: el instanceof HTMLTextAreaElement,
+  };
+};
+
+/** How many lines the line boxes `rects` sit on. */
+export const lineCount = (rects: Iterable<{ readonly top: number }>): number =>
+  new Set(Array.from(rects, ({ top }) => Math.round(top))).size;
+
+/** A text node as the browser laid it out, or `null` when it has no box (as in a `<textarea>`). */
+export const textNodeRun = (
+  node: Text,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): TextRun | null => {
+  const range = node.ownerDocument.createRange();
+  range.selectNodeContents(node);
+  const box = range.getBoundingClientRect();
+  if (box.width === 0 && box.height === 0) {
+    return null;
   }
-  const range = el.ownerDocument.createRange();
-  const runs: TextRun[] = [];
-  for (const node of textNodes) {
-    range.selectNodeContents(node);
-    const box = range.getBoundingClientRect();
-    if (box.width !== 0 || box.height !== 0) {
-      runs.push({
-        chars: transformText(node.nodeValue ?? "", style.textTransform),
-        box: {
-          x: box.left - rect.left,
-          y: box.top - rect.top,
-          w: box.width,
-          h: box.height,
-        },
-      });
-    }
-  }
-  return runs;
+  const wraps = lineCount(range.getClientRects()) > 1;
+  // Wrapped text fills the element's content box: its widest line is narrower than the width it
+  // wraps in, and in that narrower box FigCraft would wrap it again.
+  const left = px(style.borderLeftWidth) + px(style.paddingLeft);
+  const right = px(style.borderRightWidth) + px(style.paddingRight);
+  return {
+    chars: transformText(node.nodeValue ?? "", style.textTransform),
+    box: {
+      x: wraps ? left : box.left - rect.left,
+      y: box.top - rect.top,
+      w: wraps ? rect.width - left - right : box.width,
+      h: box.height,
+    },
+    wraps,
+  };
 };
 
 const firstFamily = (fontFamily: string): string => {
@@ -125,10 +137,14 @@ const BLACK = { r: 0, g: 0, b: 0, a: 1 };
 
 export const textStyleOf = (
   chars: string,
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  wraps: boolean
 ): TextStyle => ({
   chars,
   paragraphs: Math.max(1, chars.split("\n").length),
+  // FigCraft may draw the text in a wider font than the page: a single line grows instead of
+  // wrapping, and wrapped text grows taller instead of overflowing its box.
+  autoResize: wraps ? "HEIGHT" : "WIDTH_AND_HEIGHT",
   family: firstFamily(style.fontFamily),
   style: faceStyle(
     fontWeightOf(style.fontWeight),
@@ -159,7 +175,7 @@ export const textLayer = (
     y: run.box.y,
     w: run.box.w || 1,
     h: run.box.h || 1,
-    text: textStyleOf(chars, style),
+    text: textStyleOf(chars, style, run.wraps),
   });
 };
 

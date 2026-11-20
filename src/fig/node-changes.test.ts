@@ -9,6 +9,7 @@ import { nodeChanges } from "@/src/fig/node-changes";
 const TEXT: TextStyle = {
   chars: "Hello",
   paragraphs: 1,
+  autoResize: "WIDTH_AND_HEIGHT",
   family: "Inter",
   style: "Regular",
   size: 14,

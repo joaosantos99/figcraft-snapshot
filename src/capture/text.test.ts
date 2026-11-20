@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 import { snapNode } from "@/src/capture/model";
 import type { SnapNode } from "@/src/capture/model";
-import { textElementLayer } from "@/src/capture/text";
+import { lineCount, textElementLayer } from "@/src/capture/text";
 
 const run = (name: string, y: number): SnapNode =>
   snapNode({ kind: "TEXT", name, x: 2, y, w: 60, h: 20 });
@@ -58,5 +58,18 @@ describe(textElementLayer, () => {
 
     // THEN there is no layer
     expect(layer).toBeNull();
+  });
+});
+
+describe(lineCount, () => {
+  it("counts line boxes by their top, rounded", () => {
+    // GIVEN three fragments: two on the first line (a font change splits it) and one below
+    const rects = [{ top: 10.2 }, { top: 9.8 }, { top: 30 }];
+
+    // WHEN counting the lines
+    const lines = lineCount(rects);
+
+    // THEN there are two
+    expect(lines).toBe(2);
   });
 });

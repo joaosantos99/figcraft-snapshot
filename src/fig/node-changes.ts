@@ -232,7 +232,7 @@ const textFields = (node: SnapNode): KiwiRecord => {
     textDecorationSkipInk: text.decoration !== "UNDERLINE",
     textAlignHorizontal: text.alignH,
     textAlignVertical: "TOP",
-    textAutoResize: "NONE",
+    textAutoResize: text.autoResize,
     paragraphSpacing: 0,
     paragraphIndent: 0,
     autoRename: false,
