@@ -1,6 +1,7 @@
 import type { Paint, ScaleMode } from "@/src/capture/model";
 import { toBase64 } from "@/src/clipboard/base64";
 import type { ArchiveImage } from "@/src/fig/archive";
+import { sha1 } from "@/src/fig/sha1";
 
 /** Where an image's bytes come from; `null` (or a throw) when they can't be read. */
 export type ImageSource = () => Uint8Array | null | Promise<Uint8Array | null>;
@@ -33,14 +34,10 @@ export const dataUriBytes = (uri: string): Uint8Array => {
   return percentBytes(body);
 };
 
-export const sha1Hex = async (bytes: Uint8Array): Promise<string> => {
-  const digest = new Uint8Array(
-    await crypto.subtle.digest("SHA-1", new Uint8Array(bytes))
-  );
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(
+export const sha1Hex = (bytes: Uint8Array): string =>
+  Array.from(sha1(bytes), (byte) => byte.toString(16).padStart(2, "0")).join(
     ""
   );
-};
 
 const canvasPng = (draw: (canvas: HTMLCanvasElement) => void): Uint8Array => {
   const canvas = document.createElement("canvas");
@@ -281,7 +278,7 @@ export class ImageStore {
       if (!bytes || bytes.length === 0) {
         return null;
       }
-      const hex = await sha1Hex(bytes);
+      const hex = sha1Hex(bytes);
       if (!this.#images.has(hex)) {
         this.#images.set(hex, { hex, bytes });
       }
