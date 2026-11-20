@@ -169,7 +169,13 @@ class Walker {
     const fills: Paint[] = [];
     const { backgroundImage } = style;
     if (backgroundImage !== "" && backgroundImage !== "none") {
-      const gradient = gradientPaint(backgroundImage, cssColor);
+      const box = el.getBoundingClientRect();
+      const gradient = gradientPaint(
+        backgroundImage,
+        cssColor,
+        box.width,
+        box.height
+      );
       const url = hasGradient(backgroundImage)
         ? null
         : backgroundUrl(backgroundImage);

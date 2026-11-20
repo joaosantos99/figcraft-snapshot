@@ -7,6 +7,7 @@ import {
   gradientPaint,
   hasGradient,
   parseStops,
+  radialShape,
   splitTopLevel,
 } from "@/src/capture/gradient";
 import type { ResolveColor } from "@/src/capture/gradient";
@@ -78,50 +79,118 @@ describe(parseStops, () => {
 });
 
 describe(directionAngle, () => {
-  it("turns `to` directions into degrees clockwise from the top", () => {
-    // GIVEN sides and corners
+  it("turns `to` sides into degrees clockwise from the top", () => {
+    // GIVEN the four sides and a direction that names none
     const directions = [
       "to top",
       "to right",
-      "to bottom left",
-      "to top right",
+      "to bottom",
+      "to left",
       "sideways",
     ];
 
     // WHEN reading their angles
-    const angles = directions.map(directionAngle);
+    const angles = directions.map((direction) => directionAngle(direction));
 
-    // THEN corners sit between their sides, and anything else points down
-    expect(angles).toStrictEqual([0, 90, 225, 45, 180]);
+    // THEN they are quarter turns, and anything else points down
+    expect(angles).toStrictEqual([0, 90, 180, 270, 180]);
+  });
+
+  it("aims corners by the box's shape, as CSS does", () => {
+    // GIVEN corners on a square box and on a box twice as wide as it is tall
+    const square = directionAngle("to bottom right", 100, 100);
+    const wide = directionAngle("to top right", 200, 100);
+
+    // WHEN comparing them with the diagonal angles
+    const rounded = [square, Math.round(wide * 100) / 100];
+
+    // THEN the square's is 135° and the wide box's turns towards its long side
+    expect(rounded).toStrictEqual([
+      135,
+      Math.round((Math.atan2(100, 200) * 180 * 100) / Math.PI) / 100,
+    ]);
+  });
+});
+
+describe(radialShape, () => {
+  it("places a circle at its position and sizes it to the farthest corner", () => {
+    // GIVEN a circle at 30% 20% of a 200×100 box
+    const shape = radialShape("circle at 30% 20%", 200, 100);
+
+    // WHEN reading its centre and radii
+    const { centre, rx, ry } = shape;
+
+    // THEN it is centred at (60, 20) and reaches the bottom-right corner
+    expect([centre, rx, ry]).toStrictEqual([
+      [60, 20],
+      Math.hypot(140, 80),
+      Math.hypot(140, 80),
+    ]);
+  });
+
+  it("keeps the box's proportions for the default ellipse", () => {
+    // GIVEN no shape at all on a 200×100 box
+    const shape = radialShape("", 200, 100);
+
+    // WHEN reading its radii
+    const radii = [shape.rx, shape.ry];
+
+    // THEN the ellipse reaches the corners: each side's half times √2
+    expect(radii).toStrictEqual([100 * Math.SQRT2, 50 * Math.SQRT2]);
+  });
+
+  it("takes explicit sizes", () => {
+    // GIVEN an ellipse of 40% by 30px at the top left
+    const shape = radialShape("ellipse 40% 30px at left top", 200, 100);
+
+    // WHEN reading it
+    const read = [shape.centre, shape.rx, shape.ry];
+
+    // THEN the radii are 80 and 30 from the corner
+    expect(read).toStrictEqual([[0, 0], 80, 30]);
   });
 });
 
 describe(gradientPaint, () => {
-  it("makes a linear gradient paint at the CSS angle", () => {
-    // GIVEN a 45° linear gradient
+  it("makes a linear gradient paint at the CSS angle for the box", () => {
+    // GIVEN a 45° linear gradient on a 200×100 box
     const css = "linear-gradient(45deg, red, blue)";
 
     // WHEN making its paint
-    const paint = gradientPaint(css, resolve);
+    const paint = gradientPaint(css, resolve, 200, 100);
 
-    // THEN it is linear, with that angle's transform
+    // THEN it is linear, with that angle's transform for that box
     expect(paint).toMatchObject({
       type: "GRADIENT_LINEAR",
-      transform: linearGradientTransform(45),
+      transform: linearGradientTransform(45, 200, 100),
     });
   });
 
-  it("makes a radial gradient paint, ignoring its shape and position", () => {
-    // GIVEN a circle gradient at the centre
-    const css = "radial-gradient(circle at center, red 0%, blue 100%)";
+  it("makes a radial gradient paint at its own centre", () => {
+    // GIVEN a circle gradient at 30% 20%
+    const css = "radial-gradient(circle at 30% 20%, red 0%, blue 100%)";
 
-    // WHEN making its paint
-    const paint = gradientPaint(css, resolve);
+    // WHEN making its paint on a 200×100 box
+    const paint = gradientPaint(css, resolve, 200, 100);
 
-    // THEN it is radial, filling the box
+    // THEN it is radial, around that point
+    const r = Math.hypot(140, 80);
     expect(paint).toMatchObject({
       type: "GRADIENT_RADIAL",
-      transform: radialGradientTransform(),
+      transform: radialGradientTransform([60, 20], r, r, 200, 100),
+    });
+  });
+
+  it("places stops given in pixels along the gradient line", () => {
+    // GIVEN a gradient to the right on a 200px-wide box with a stop at 50px
+    const css = "linear-gradient(to right, red 50px, blue)";
+
+    // WHEN making its paint
+    const paint = gradientPaint(css, resolve, 200, 100);
+
+    // THEN the first stop is a quarter of the way along
+    expect(paint).toMatchObject({
+      stops: [{ position: 0.25 }, { position: 1 }],
     });
   });
 });

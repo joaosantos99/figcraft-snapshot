@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import type { Affine } from "@/src/fig/geometry";
+import type { Affine, Point } from "@/src/fig/geometry";
 import {
   IDENTITY,
   invertAffine,
@@ -36,33 +36,69 @@ describe(invertAffine, () => {
   });
 });
 
-describe(radialGradientTransform, () => {
-  it("is the identity: the gradient fills the unit box from its centre", () => {
-    // GIVEN a radial gradient
+/** Where `point` of the unit box lands in gradient space under paint transform `m`. */
+const apply = ([a, b, c, d, e, f]: Affine, [x, y]: Point): Point => [
+  Math.round((a * x + c * y + e) * 1e6) / 1e6 + 0,
+  Math.round((b * x + d * y + f) * 1e6) / 1e6 + 0,
+];
 
-    // WHEN computing its paint transform
-    const transform = radialGradientTransform();
+describe(linearGradientTransform, () => {
+  it("runs a gradient to the right from the left edge to the right edge", () => {
+    // GIVEN a 90° gradient on a 200×100 box
+    const transform = linearGradientTransform(90, 200, 100);
 
-    // THEN no change of axes is needed
-    expect(tidy(transform)).toStrictEqual([...IDENTITY]);
+    // WHEN placing the middle of the left and right edges on it
+    const ends = [apply(transform, [0, 0.5])[0], apply(transform, [1, 0.5])[0]];
+
+    // THEN they are its start and end
+    expect(ends).toStrictEqual([0, 1]);
+  });
+
+  it("keeps the colour constant across the box, perpendicular to the gradient", () => {
+    // GIVEN a gradient to the bottom on a 200×100 box
+    const transform = linearGradientTransform(180, 200, 100);
+
+    // WHEN placing the top corners and the bottom corners on it
+    const positions = [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ].map(([x = 0, y = 0]) => apply(transform, [x, y])[0]);
+
+    // THEN both top corners start it and both bottom corners end it
+    expect(positions).toStrictEqual([0, 0, 1, 1]);
+  });
+
+  it("reaches the far corners of a non-square box at an angle, as CSS does", () => {
+    // GIVEN a 135° gradient on a 238×120 card cover
+    const transform = linearGradientTransform(135, 238, 120);
+
+    // WHEN placing the top-left and bottom-right corners on it
+    const ends = [apply(transform, [0, 0])[0], apply(transform, [1, 1])[0]];
+
+    // THEN the first corner is its start and the far corner its end
+    expect(ends).toStrictEqual([0, 1]);
   });
 });
 
-describe(linearGradientTransform, () => {
-  it("turns a quarter for a quarter turn of the gradient", () => {
-    // GIVEN a gradient to the bottom (180°) and one to the left (270°)
-    const [down, left] = [
-      linearGradientTransform(180),
-      linearGradientTransform(270),
+describe(radialGradientTransform, () => {
+  it("puts the centre in the middle of the gradient and the radius at its edge", () => {
+    // GIVEN a radial gradient at (60, 20) with radii 100 and 50 on a 200×100 box
+    const transform = radialGradientTransform([60, 20], 100, 50, 200, 100);
+
+    // WHEN placing its centre and the ends of its radii on it
+    const points = [
+      apply(transform, [0.3, 0.2]),
+      apply(transform, [0.8, 0.2]),
+      apply(transform, [0.3, 0.7]),
     ];
 
-    // WHEN comparing their linear parts
-    const linear = [tidy(down).slice(0, 4), tidy(left).slice(0, 4)];
-
-    // THEN they are a quarter turn apart
-    expect(linear).toStrictEqual([
-      [0, -1, 1, 0],
-      [-1, 0, 0, -1],
+    // THEN the centre is (½, ½) and the radii reach half a box from it
+    expect(points).toStrictEqual([
+      [0.5, 0.5],
+      [1, 0.5],
+      [0.5, 1],
     ]);
   });
 });
