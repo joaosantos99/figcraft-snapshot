@@ -163,6 +163,15 @@ class Walker {
     return [...new Set(this.#warnings)];
   }
 
+  /** A `background-image: url()` as an image fill, counted as left out when it can't be read. */
+  async backgroundImage(url: string): Promise<Paint | null> {
+    const paint = await this.images.paint(urlSource(url), "FILL");
+    if (!paint) {
+      this.#warnings.push(IMAGE_LEFT_OUT);
+    }
+    return paint;
+  }
+
   /** Background gradient or image, then background colour, then replaced content. */
   async fills(el: Element, style: CSSStyleDeclaration): Promise<Paint[]> {
     const fills: Paint[] = [];
@@ -179,8 +188,7 @@ class Walker {
         ? null
         : backgroundUrl(backgroundImage);
       const paint =
-        gradient ??
-        (url === null ? null : await this.images.paint(urlSource(url), "FILL"));
+        gradient ?? (url === null ? null : await this.backgroundImage(url));
       if (paint) {
         fills.push(paint);
       }

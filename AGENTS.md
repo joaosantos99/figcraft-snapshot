@@ -97,7 +97,7 @@ Then walk `doc.pages` with `doc.node(id)`: `node.layout` (auto layout mode), `no
 ## Known limits
 
 - box shadows and blurs aren't exported; stacking follows DOM order, not z-index
-- cross-origin images without CORS are left out (the bar counts them)
+- images that are cross-origin without CORS, or slower than 10 s, are left out; the bar counts each kind of thing left out, not each instance
 - `<textarea>` text is dropped (its text node has no layout box)
 - `row-reverse` / `column-reverse` paste forward
 - radial gradients lose their shape and position
