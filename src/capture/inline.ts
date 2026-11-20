@@ -134,41 +134,79 @@ export const lineNumberer = (): ((box: {
   };
 };
 
-/** Number the lines the browser drew `items` on, from 0 across all of them. */
+/** How many UTF-16 units the code point at `i` takes. */
+const unitsAt = (text: string, i: number): number =>
+  (text.codePointAt(i) ?? 0) > 0xff_ff ? 2 : 1;
+
+/** Where each code point of `text[start, end)` starts, as UTF-16 offsets. */
+const codePointStarts = (
+  text: string,
+  start: number,
+  end: number
+): number[] => {
+  const starts: number[] = [];
+  for (let i = start; i < end; i += unitsAt(text, i)) {
+    starts.push(i);
+  }
+  return starts;
+};
+
+/**
+ * Number the lines the browser drew `items` on, from 0 across all of them. One layout query per
+ * word: its characters share its line. A word broken across lines (a long URL) is measured a
+ * character at a time, and a piece on one line only needs its first word measured.
+ */
 export const measureLines = (
   items: readonly InlineItem[]
 ): (UnitLines | null)[] => {
   const place = lineNumberer();
+  const lineOf = (rect: DOMRect | undefined): number | null =>
+    rect === undefined ? null : place(rect);
   return items.map((item) => {
     if (item === "break") {
       return null;
     }
-    const text = item.node.nodeValue ?? "";
-    const range = item.node.ownerDocument.createRange();
-    range.selectNodeContents(item.node);
-    // One line: measuring its first visible character is enough.
+    const { node } = item;
+    const text = node.nodeValue ?? "";
+    const range = node.ownerDocument.createRange();
+    const drawn = (start: number, end: number): DOMRect[] => {
+      range.setStart(node, start);
+      range.setEnd(node, end);
+      return [...range.getClientRects()].filter(
+        (rect) => rect.width > 0 || rect.height > 0
+      );
+    };
+    range.selectNodeContents(node);
     const single = lineCount(range.getClientRects()) <= 1;
     const lines: (number | null)[] = Array.from(
       { length: text.length },
       () => null
     );
     let shared: number | null = null;
-    for (let i = 0; i < text.length;) {
-      const size = (text.codePointAt(i) ?? 0) > 0xff_ff ? 2 : 1;
-      if (!/\s/u.test(text.slice(i, i + size))) {
-        if (single && shared !== null) {
+    for (const word of text.matchAll(/\S+/gu)) {
+      const starts = codePointStarts(
+        text,
+        word.index,
+        word.index + word[0].length
+      );
+      if (single && shared !== null) {
+        for (const i of starts) {
           lines[i] = shared;
-        } else {
-          range.setStart(item.node, i);
-          range.setEnd(item.node, i + size);
-          const [rect] = range.getClientRects();
-          if (rect !== undefined && (rect.width > 0 || rect.height > 0)) {
-            lines[i] = place(rect);
-            shared = lines[i] ?? null;
-          }
+        }
+        continue;
+      }
+      const rects = drawn(word.index, word.index + word[0].length);
+      if (lineCount(rects) <= 1) {
+        const line = lineOf(rects[0]);
+        shared = line ?? shared;
+        for (const i of starts) {
+          lines[i] = line;
+        }
+      } else {
+        for (const i of starts) {
+          lines[i] = lineOf(drawn(i, i + unitsAt(text, i))[0]);
         }
       }
-      i += size;
     }
     return lines;
   });
