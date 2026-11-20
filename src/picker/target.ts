@@ -8,9 +8,16 @@ export const STEP_KEYS: Readonly<Partial<Record<string, Step>>> = {
   ArrowRight: "next",
 };
 
-/** The page's own roots can't be picked: a snapshot is of an element on the page. */
+/**
+ * Whether hovering can pick `el`. The page's roots can't be hovered onto (they are under every
+ * gap); the whole page is reached with ↑ from an element at the top.
+ */
 export const isPickable = (el: Element): boolean =>
   el !== el.ownerDocument.documentElement && el !== el.ownerDocument.body;
+
+/** Whether `el` stands for the whole page: the document's root element. */
+export const isWholePage = (el: Element): boolean =>
+  el === el.ownerDocument.documentElement;
 
 const neighbour = (from: Element, step: Step): Element | null => {
   switch (step) {
@@ -32,10 +39,25 @@ const neighbour = (from: Element, step: Step): Element | null => {
   }
 };
 
-/** The element one `step` from `from`, or `undefined` when there is none to pick there. */
+/**
+ * The element one `step` from `from`, or `undefined` when there is none to pick there. Going up
+ * from an element at the top of the page reaches the whole page; going down from it, the first
+ * element in `<body>`.
+ */
 export const stepFrom = (from: Element, step: Step): Element | undefined => {
+  if (isWholePage(from)) {
+    return step === "child"
+      ? (from.ownerDocument.body.firstElementChild ?? undefined)
+      : undefined;
+  }
   const to = neighbour(from, step);
-  return to && isPickable(to) ? to : undefined;
+  if (to === null) {
+    return undefined;
+  }
+  if (isPickable(to)) {
+    return to;
+  }
+  return step === "parent" ? to.ownerDocument.documentElement : undefined;
 };
 
 const selectorHint = (el: Element): string => {
@@ -46,9 +68,16 @@ const selectorHint = (el: Element): string => {
   return first === undefined ? "" : `.${first}`;
 };
 
-/** The picker's label for `el`: its tag, id or first class, and its size, like `div.card · 320 × 180`. */
+/**
+ * The picker's label for `el`: its tag, id or first class, and its size, like
+ * `div.card · 320 × 180`, or `Whole page · 1280 × 4200`.
+ */
 export const describeElement = (
   el: Element,
   size: { readonly width: number; readonly height: number }
-): string =>
-  `${el.tagName.toLowerCase()}${selectorHint(el)} · ${Math.round(size.width)} × ${Math.round(size.height)}`;
+): string => {
+  const name = isWholePage(el)
+    ? "Whole page"
+    : `${el.tagName.toLowerCase()}${selectorHint(el)}`;
+  return `${name} · ${Math.round(size.width)} × ${Math.round(size.height)}`;
+};

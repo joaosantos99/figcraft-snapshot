@@ -66,22 +66,41 @@ describe("picker targets", () => {
       });
     });
 
-    it("stops at the edges and below the page roots", () => {
-      // GIVEN elements with no child, no next sibling, or only the body above them
-      const [main, inner, second] = [
-        find("#main"),
-        find("#inner"),
-        find("#second"),
-      ];
+    it("stops at the edges", () => {
+      // GIVEN elements with no child or no next sibling
+      const [inner, second] = [find("#inner"), find("#second")];
 
       // WHEN stepping past those edges
-      const steps = [
-        stepFrom(main, "parent"),
-        stepFrom(inner, "child"),
-        stepFrom(second, "next"),
-      ];
+      const steps = [stepFrom(inner, "child"), stepFrom(second, "next")];
 
       // THEN there is nothing to step to
+      expect(steps).toStrictEqual([undefined, undefined]);
+    });
+
+    it("goes up from the top of the page to the whole page, and back down into the body", () => {
+      // GIVEN an element right under <body>
+      const main = find("#main");
+
+      // WHEN stepping up, then down again
+      const up = stepFrom(main, "parent");
+      const down = up && stepFrom(up, "child");
+
+      // THEN up is the whole page and down is the body's first element
+      expect([up, down]).toStrictEqual([document.documentElement, main]);
+    });
+
+    it("has no siblings or parent for the whole page", () => {
+      // GIVEN the whole page
+      const page = document.documentElement;
+
+      // WHEN stepping up or sideways
+      const steps = [
+        stepFrom(page, "parent"),
+        stepFrom(page, "previous"),
+        stepFrom(page, "next"),
+      ];
+
+      // THEN there is nothing there
       expect(steps).toStrictEqual([undefined, undefined, undefined]);
     });
   });
@@ -108,6 +127,19 @@ describe("picker targets", () => {
 
       // THEN the label uses its first class
       expect(label).toBe("div.card · 1 × 2");
+    });
+  });
+
+  describe("whole page label", () => {
+    it("names the whole page", () => {
+      // GIVEN the document's root element
+      const page = document.documentElement;
+
+      // WHEN describing it
+      const label = describeElement(page, { width: 1280, height: 4200.4 });
+
+      // THEN it says whole page and its size
+      expect(label).toBe("Whole page · 1280 × 4200");
     });
   });
 });

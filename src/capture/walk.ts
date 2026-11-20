@@ -54,6 +54,8 @@ const SKIP_TAGS = new Set([
   "PARAM",
   "COL",
   "COLGROUP",
+  // The picker's own overlay, which sits in the page while it captures.
+  "FIGCRAFT-SNAPSHOT",
 ]);
 
 const MAX_DEPTH = 100;
@@ -65,9 +67,14 @@ export interface Capture {
   readonly warnings: readonly string[];
 }
 
-/** The layer name for an element: its id, else its tag. */
-export const layerName = (el: Element): string =>
-  (el.id || el.tagName.toLowerCase()).slice(0, 120);
+/** The layer name for an element: its id, else its tag; the page's title for the whole page. */
+export const layerName = (el: Element): string => {
+  const doc = el.ownerDocument;
+  if (el === doc.documentElement) {
+    return (doc.title.trim() || doc.location.hostname || "Page").slice(0, 120);
+  }
+  return (el.id || el.tagName.toLowerCase()).slice(0, 120);
+};
 
 const strokeOf = (style: CSSStyleDeclaration): Stroke | null =>
   strokeFrom(

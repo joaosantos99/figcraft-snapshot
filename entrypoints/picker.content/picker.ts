@@ -30,7 +30,9 @@ const hintNodes = (): (string | HTMLElement)[] =>
   [
     "Hover an element · ",
     ["↑ ↓ ← →"],
-    " fine-tune · ",
+    " fine-tune, ",
+    ["↑"],
+    " up to the whole page · ",
     ["Enter"],
     " or click to capture · ",
     ["Esc"],
