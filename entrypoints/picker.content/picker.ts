@@ -1,10 +1,12 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 
+import { isApple, wholePageShortcut } from "@/src/picker/messages";
 import {
   STEP_KEYS,
   describeElement,
   isPickable,
+  isWholePageShortcut,
   stepFrom,
 } from "@/src/picker/target";
 
@@ -13,6 +15,8 @@ import css from "@/entrypoints/picker.content/style.css?inline";
 /** The picked element, and the bar that now reports what happened to it. */
 export interface Picked {
   readonly element: Element;
+  /** Show `message` in the bar while the capture runs. */
+  readonly status: (message: string) => void;
   /** Show `message` in the bar, then take the overlay down. */
   readonly notify: (message: string) => void;
 }
@@ -30,11 +34,11 @@ const hintNodes = (): (string | HTMLElement)[] =>
   [
     "Hover an element · ",
     ["↑ ↓ ← →"],
-    " fine-tune, ",
-    ["↑"],
-    " up to the whole page · ",
+    " fine-tune · ",
     ["Enter"],
     " or click to capture · ",
+    [wholePageShortcut(navigator.userAgent)],
+    " the whole page · ",
     ["Esc"],
     " to cancel",
   ].map((part) => {
@@ -77,6 +81,7 @@ export const openPicker = async (
   ui.mount();
 
   const root = document.documentElement;
+  const apple = isApple(navigator.userAgent);
   const { cursor } = root.style;
   root.style.cursor = "crosshair";
 
@@ -119,6 +124,9 @@ export const openPicker = async (
     bar.replaceChildren();
     resolve({
       element,
+      status: (message) => {
+        bar.textContent = message;
+      },
       notify: (message) => {
         bar.textContent = message;
         ctx.setTimeout(() => {
@@ -181,6 +189,8 @@ export const openPicker = async (
       event.stopImmediatePropagation();
       if (event.key === "Escape") {
         cancel();
+      } else if (isWholePageShortcut(event, apple)) {
+        pick(document.documentElement);
       } else if (target && event.key === "Enter") {
         pick(target);
       } else if (target && step) {

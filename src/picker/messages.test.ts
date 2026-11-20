@@ -4,6 +4,7 @@ import {
   copiedMessage,
   failedMessage,
   pasteShortcut,
+  wholePageShortcut,
 } from "@/src/picker/messages";
 
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
@@ -51,5 +52,18 @@ describe(failedMessage, () => {
     expect(message).toBe(
       "Couldn't copy the snapshot: Document is not focused."
     );
+  });
+});
+
+describe(wholePageShortcut, () => {
+  it("is ⌘↵ on Apple platforms and Ctrl+↵ elsewhere", () => {
+    // GIVEN a Mac and a Windows user agent
+    const agents = [MAC, WINDOWS];
+
+    // WHEN naming the whole-page shortcut
+    const shortcuts = agents.map(wholePageShortcut);
+
+    // THEN each gets its own
+    expect(shortcuts).toStrictEqual(["⌘↵", "Ctrl+↵"]);
   });
 });

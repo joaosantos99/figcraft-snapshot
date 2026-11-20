@@ -1,6 +1,17 @@
+/** Whether the user agent is an Apple platform, where shortcuts use ⌘ instead of Ctrl. */
+export const isApple = (userAgent: string): boolean =>
+  /Mac|iPhone|iPad|iPod/u.test(userAgent);
+
 /** The paste shortcut on this platform. */
 export const pasteShortcut = (userAgent: string): string =>
-  /Mac|iPhone|iPad|iPod/u.test(userAgent) ? "⌘V" : "Ctrl+V";
+  isApple(userAgent) ? "⌘V" : "Ctrl+V";
+
+/** The picker's whole-page shortcut on this platform. */
+export const wholePageShortcut = (userAgent: string): string =>
+  isApple(userAgent) ? "⌘↵" : "Ctrl+↵";
+
+/** The bar's message while the page scrolls through to reveal what only shows on scroll. */
+export const REVEALING_MESSAGE = "Revealing the page…";
 
 /** The bar's message once the snapshot is on the clipboard. */
 export const copiedMessage = (

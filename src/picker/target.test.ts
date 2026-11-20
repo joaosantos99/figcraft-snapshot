@@ -1,7 +1,18 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 
-import { describeElement, isPickable, stepFrom } from "@/src/picker/target";
+import {
+  describeElement,
+  isPickable,
+  isWholePageShortcut,
+  stepFrom,
+} from "@/src/picker/target";
+
+const press = (metaKey: boolean, ctrlKey: boolean) => ({
+  key: "Enter",
+  metaKey,
+  ctrlKey,
+});
 
 const find = (selector: string): Element => {
   const el = document.querySelector(selector);
@@ -140,6 +151,29 @@ describe("picker targets", () => {
 
       // THEN it says whole page and its size
       expect(label).toBe("Whole page · 1280 × 4200");
+    });
+  });
+
+  describe(isWholePageShortcut, () => {
+    it("is ⌘↵ on Apple platforms and Ctrl+↵ elsewhere", () => {
+      // GIVEN Enter with ⌘, Enter with Ctrl, and Enter alone
+      const presses = [
+        press(true, false),
+        press(false, true),
+        press(false, false),
+      ];
+
+      // WHEN checking each on a Mac and on Windows
+      const onMac = presses.map((event) => isWholePageShortcut(event, true));
+      const onWindows = presses.map((event) =>
+        isWholePageShortcut(event, false)
+      );
+
+      // THEN only ⌘↵ counts on the Mac and only Ctrl+↵ on Windows
+      expect([onMac, onWindows]).toStrictEqual([
+        [true, false, false],
+        [false, true, false],
+      ]);
     });
   });
 });

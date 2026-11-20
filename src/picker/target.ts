@@ -15,6 +15,12 @@ export const STEP_KEYS: Readonly<Partial<Record<string, Step>>> = {
 export const isPickable = (el: Element): boolean =>
   el !== el.ownerDocument.documentElement && el !== el.ownerDocument.body;
 
+/** Whether a key press is the whole-page shortcut: ⌘↵ on Apple platforms, Ctrl+↵ elsewhere. */
+export const isWholePageShortcut = (
+  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey">,
+  apple: boolean
+): boolean => event.key === "Enter" && (apple ? event.metaKey : event.ctrlKey);
+
 /** Whether `el` stands for the whole page: the document's root element. */
 export const isWholePage = (el: Element): boolean =>
   el === el.ownerDocument.documentElement;
