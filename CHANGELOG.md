@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.1.0...v0.2.0) (2026-11-22)
+
+
+### Features
+
+* copy a whole iframe, scrolling it through like a whole page ([edf17c4](https://github.com/joaosantos99/figcraft-snapshot/commit/edf17c460d920b61afaa6dc7b0f45d407a706dc0))
+* copy the pages inside iframes, from other sites once allowed ([0c23aeb](https://github.com/joaosantos99/figcraft-snapshot/commit/0c23aeb0cd173892c7eb2a27aa169f71eb1ee2fe))
+* pick inside other sites' iframes, once allowed ([76206be](https://github.com/joaosantos99/figcraft-snapshot/commit/76206befc22598d5605d35cceffc4aace578bbe6))
+
+
+### Bug Fixes
+
+* stop the picker hanging on an iframe that never answers ([5f47173](https://github.com/joaosantos99/figcraft-snapshot/commit/5f4717318a42cf6c498ec066abec7f3b1931e4a9))
+
 ## 0.1.0 (2026-11-20)
 
 ### Features
