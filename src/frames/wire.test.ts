@@ -10,6 +10,7 @@ describe("frame pages over extension messages", () => {
     // GIVEN a frame's page with an image of every byte value
     const page = {
       root: snapNode({ name: "Embedded site", w: 300, h: 200 }),
+      content: { w: 300, h: 2000 },
       images: [
         { hex: "ab", bytes: Uint8Array.from({ length: 256 }, (_, i) => i) },
       ],

@@ -21,6 +21,26 @@ const pause = async (ms: number): Promise<void> => {
   await promise;
 };
 
+/** The parts of a window that scrolling moves. */
+export interface ScrolledWindow {
+  readonly scrollX: number;
+  readonly scrollY: number;
+  readonly scrollTo: (options?: ScrollToOptions) => void;
+}
+
+/** Scroll `win` to (`x`, `y`), returning how to put it back where it was. */
+export const scrolledTo = (
+  win: ScrolledWindow,
+  x: number,
+  y: number
+): (() => void) => {
+  const { scrollX, scrollY } = win;
+  win.scrollTo({ left: x, top: y, behavior: "instant" });
+  return () => {
+    win.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
+  };
+};
+
 /** Wait for the animations that have an end (reveals, fades), not ones that loop forever. */
 const animationsSettled = async (doc: Document): Promise<void> => {
   const finite = doc

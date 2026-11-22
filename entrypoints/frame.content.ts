@@ -1,5 +1,6 @@
 import { openPicker } from "@/entrypoints/picker.content/picker";
 import type { PickerResult } from "@/entrypoints/picker.content/picker";
+import { revealPage, scrolledTo } from "@/src/capture/reveal";
 import { captureElement, captureFramePage } from "@/src/capture/walk";
 import type { FramePage } from "@/src/capture/walk";
 import { isFrameRequest } from "@/src/frames/protocol";
@@ -37,7 +38,12 @@ const pickedLayers = async (
     picked.element,
     await frameReader()
   );
-  return { root, images: [...images.values()], warnings };
+  return {
+    root,
+    content: { w: root.w, h: root.h },
+    images: [...images.values()],
+    warnings,
+  };
 };
 
 /** Capture this frame's whole page for request `id`. */
@@ -45,8 +51,17 @@ const capture = async (request: FrameRequest) => {
   const { id, to } = request;
   // Said at once, so the page around gives this frame time for a heavy page.
   await send({ type: "frame-started", id, to });
+  // A frame that scrolls is revealed like a whole page, so what only shows on its own scroll
+  // is there; then the whole content is captured from its top, however far it was scrolled,
+  // and the scroll goes back where the user had it.
+  const scroller = document.scrollingElement ?? document.documentElement;
+  if (scroller.scrollHeight > innerHeight) {
+    await revealPage(window);
+  }
+  const back = scrolledTo(window, 0, 0);
   // Iframes inside this page are read the same way, through their own scripts.
   const page = await captureFramePage(document, await frameReader());
+  back();
   await answer(request, page ?? "an iframe from another site showed nothing");
 };
 

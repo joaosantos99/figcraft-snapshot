@@ -43,6 +43,7 @@ import type {
   SnapNode,
   Stroke,
 } from "@/src/capture/model";
+import { revealPage, scrolledTo } from "@/src/capture/reveal";
 import {
   isTurned,
   radiusOf,
@@ -152,6 +153,42 @@ const fillViewport = (
   page.h = Math.max(page.h, height);
   return page;
 };
+
+/**
+ * How big an iframe's layer must be to hold its whole page: the page's scroll extent, with the
+ * frame's own border and padding around it, so what its scroll was hiding pastes too.
+ */
+
+/** The parts of an iframe's style that edge the page it shows. */
+export type FrameStyle = Pick<
+  CSSStyleDeclaration,
+  | "borderTopWidth"
+  | "borderRightWidth"
+  | "borderBottomWidth"
+  | "borderLeftWidth"
+  | "paddingTop"
+  | "paddingRight"
+  | "paddingBottom"
+  | "paddingLeft"
+>;
+
+export const frameFit = (
+  style: FrameStyle,
+  content: { readonly w: number; readonly h: number }
+): { readonly w: number; readonly h: number } => ({
+  w:
+    px(style.borderLeftWidth) +
+    px(style.paddingLeft) +
+    content.w +
+    px(style.paddingRight) +
+    px(style.borderRightWidth),
+  h:
+    px(style.borderTopWidth) +
+    px(style.paddingTop) +
+    content.h +
+    px(style.paddingBottom) +
+    px(style.borderBottomWidth),
+});
 
 /** The elements laid out in `el`'s box that may paint. */
 const childElements = (el: Element): Element[] =>
@@ -470,8 +507,11 @@ class Walker {
   }
 
   /**
-   * The page in a same-site iframe, inside the iframe's frame and clipped to it, where its own
-   * scroll put it. Another site's page comes from `readFrame`; when it can't, the frame stays empty.
+   * The page in an iframe, inside the iframe's frame and clipped to it. A frame that scrolls is
+   * revealed like a whole page first, then captured whole from the top of its content, its layer
+   * grown to all of it, and the scroll goes back where the user had it. Another site's page comes
+   * from `readFrame`, sent the same way by the extension's script in it; when it can't, the frame
+   * stays empty.
    */
   async walkFrame(
     frame: HTMLIFrameElement,
@@ -483,19 +523,37 @@ class Walker {
     // The page measures its boxes from the iframe's viewport, inside its border and padding.
     const left = px(style.borderLeftWidth) + px(style.paddingLeft);
     const top = px(style.borderTopWidth) + px(style.paddingTop);
-    const root = frame.contentDocument?.documentElement;
+    const doc = frame.contentDocument;
+    const root = doc?.documentElement;
     if (root) {
+      const win = frame.contentWindow;
+      const scroller = doc?.scrollingElement ?? root;
+      let back: (() => void) | undefined;
+      if (win && scroller.scrollHeight > win.innerHeight) {
+        // What only shows on the frame's own scroll (lazy images) is loaded by scrolling
+        // through it, then the whole content is captured from its top, however far it was
+        // scrolled when the user picked.
+        await revealPage(win);
+        back = scrolledTo(win, 0, 0);
+      }
       const page = await this.walk(
         root,
         new DOMRect(-left, -top, 0, 0),
         depth + 1,
         null
       );
+      back?.();
       if (page) {
         node.children.push(
           fillViewport(page, frame.clientWidth, frame.clientHeight)
         );
       }
+      const fit = frameFit(style, {
+        w: scroller.scrollWidth,
+        h: scroller.scrollHeight,
+      });
+      node.w = Math.max(node.w, fit.w);
+      node.h = Math.max(node.h, fit.h);
       return;
     }
     // Another site's page: only a script in that frame can read it.
@@ -509,6 +567,9 @@ class Walker {
     remote.root.x += left;
     remote.root.y += top;
     node.children.push(remote.root);
+    const fit = frameFit(style, remote.content);
+    node.w = Math.max(node.w, fit.w);
+    node.h = Math.max(node.h, fit.h);
     for (const image of remote.images) {
       this.images.add(image);
     }
@@ -584,8 +645,10 @@ export type ReadFrame = (
 
 /** A page captured in its own frame, to be placed in the iframe that shows it. */
 export interface FramePage {
-  /** The page's root, placed in the frame's viewport where its scroll put it. */
+  /** The page's root, placed from the top of its content. */
   readonly root: SnapNode;
+  /** How far the page's content reaches, to grow the iframe's layer to all of it. */
+  readonly content: { readonly w: number; readonly h: number };
   readonly images: readonly ArchiveImage[];
   readonly warnings: readonly string[];
 }
@@ -609,8 +672,8 @@ export const captureElement = async (
 };
 
 /**
- * Capture this frame's whole page for the iframe that shows it, placed in the frame's viewport
- * where its own scroll put it.
+ * Capture this frame's whole page for the iframe that shows it, placed from the top of its
+ * content with how far that content reaches.
  */
 export const captureFramePage = async (
   doc: Document,
@@ -624,9 +687,11 @@ export const captureFramePage = async (
     null
   );
   const view = doc.defaultView;
+  const scroller = doc.scrollingElement ?? doc.documentElement;
   return root
     ? {
         root: fillViewport(root, view?.innerWidth ?? 0, view?.innerHeight ?? 0),
+        content: { w: scroller.scrollWidth, h: scroller.scrollHeight },
         images: [...walker.images.values()],
         warnings: walker.warnings,
       }

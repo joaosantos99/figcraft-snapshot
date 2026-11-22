@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { nextScroll } from "@/src/capture/reveal";
+import type { ScrolledWindow } from "@/src/capture/reveal";
+import { nextScroll, scrolledTo } from "@/src/capture/reveal";
 
 describe(nextScroll, () => {
   it("steps most of a viewport at a time and stops at the end", () => {
@@ -29,5 +30,26 @@ describe(nextScroll, () => {
 
     // THEN there is none
     expect(next).toBeNull();
+  });
+});
+
+describe(scrolledTo, () => {
+  it("scrolls where asked and returns how to put it back where it was", () => {
+    // GIVEN a window the user scrolled to (5, 8)
+    const to: string[] = [];
+    const win: ScrolledWindow = {
+      scrollX: 5,
+      scrollY: 8,
+      scrollTo: (options?: ScrollToOptions) => {
+        to.push(`${options?.left},${options?.top}`);
+      },
+    };
+
+    // WHEN scrolling it to the top, then putting it back
+    const back = scrolledTo(win, 0, 0);
+    back();
+
+    // THEN it went there and returned to where the user had it
+    expect(to).toStrictEqual(["0,0", "5,8"]);
   });
 });

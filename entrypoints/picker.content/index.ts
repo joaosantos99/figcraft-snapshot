@@ -2,6 +2,7 @@ import type { ContentScriptContext } from "wxt/utils/content-script-context";
 
 import { openPicker } from "@/entrypoints/picker.content/picker";
 import type { Picked } from "@/entrypoints/picker.content/picker";
+import { isIframe } from "@/src/capture/dom";
 import { revealPage } from "@/src/capture/reveal";
 import { OTHER_SITE_FRAME, layerName } from "@/src/capture/walk";
 import { writeFigToClipboard } from "@/src/clipboard/write";
@@ -70,7 +71,8 @@ const capture = async (picked: Picked) => {
     return;
   }
   const whole = isWholePage(element);
-  if (whole) {
+  // An iframe is scrolled through like a whole page when it scrolls, to capture all of it.
+  if (whole || isIframe(element)) {
     status(REVEALING_MESSAGE);
   }
   try {
