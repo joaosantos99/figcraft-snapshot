@@ -1,5 +1,7 @@
+import type { SnapNode } from "@/src/capture/model";
 import { captureElement } from "@/src/capture/walk";
-import type { ReadFrame } from "@/src/capture/walk";
+import type { FramePage, ReadFrame } from "@/src/capture/walk";
+import type { ArchiveImage } from "@/src/fig/archive";
 import { figArchive } from "@/src/fig/archive";
 import { encodeCanvas } from "@/src/fig/canvas";
 import { encodeMessage } from "@/src/fig/kiwi/encode";
@@ -22,6 +24,23 @@ const figSchema = (): Schema => {
   return schema;
 };
 
+/** A `.fig` file holding `root`, with the images its paints use. */
+const figFile = async (
+  root: SnapNode,
+  images: Iterable<ArchiveImage>,
+  warnings: readonly string[],
+  name: string
+): Promise<FigFile> => {
+  const message = encodeMessage(figSchema(), "Message", {
+    type: "NODE_CHANGES",
+    sessionID: 0,
+    nodeChanges: nodeChanges(root, name),
+    blobs: [],
+  });
+  const canvas = await encodeCanvas(encodeSchema(figSchema()), message);
+  return { bytes: figArchive(canvas, images, name), warnings };
+};
+
 /**
  * Capture `el` as a `.fig` file FigCraft imports with its layout: flex and grid as auto layout,
  * absolutely positioned elements as absolute layers, everything else at its measured place.
@@ -32,12 +51,12 @@ export const buildFig = async (
   readFrame?: ReadFrame
 ): Promise<FigFile> => {
   const { root, images, warnings } = await captureElement(el, readFrame);
-  const message = encodeMessage(figSchema(), "Message", {
-    type: "NODE_CHANGES",
-    sessionID: 0,
-    nodeChanges: nodeChanges(root, name),
-    blobs: [],
-  });
-  const canvas = await encodeCanvas(encodeSchema(figSchema()), message);
-  return { bytes: figArchive(canvas, images.values(), name), warnings };
+  return await figFile(root, images.values(), warnings, name);
 };
+
+/** A `.fig` file of layers captured in another site's iframe and sent back from it. */
+export const buildFigFromPage = async (
+  page: FramePage,
+  name: string
+): Promise<FigFile> =>
+  await figFile(page.root, page.images, page.warnings, name);

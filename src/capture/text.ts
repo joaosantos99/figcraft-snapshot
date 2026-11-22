@@ -1,5 +1,11 @@
 import { cssColor } from "@/src/capture/color";
-import { isInput, isSelect, isText, isTextArea } from "@/src/capture/dom";
+import {
+  boxChildren,
+  isInput,
+  isSelect,
+  isText,
+  isTextArea,
+} from "@/src/capture/dom";
 import { isFontAvailable, pickFamily, platformOf } from "@/src/capture/fonts";
 import { snapNode } from "@/src/capture/model";
 import type { CharacterStyle, SnapNode, TextStyle } from "@/src/capture/model";
@@ -40,9 +46,9 @@ export const controlText = (el: Element): string | null => {
   return null;
 };
 
-/** The element's own text nodes that hold more than whitespace. */
+/** The text nodes laid out in the element's own box that hold more than whitespace. */
 export const ownTextNodes = (el: Element): Text[] =>
-  [...el.childNodes].filter(
+  boxChildren(el).filter(
     (node): node is Text => isText(node) && (node.nodeValue ?? "").trim() !== ""
   );
 

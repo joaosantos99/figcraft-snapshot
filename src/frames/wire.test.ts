@@ -33,9 +33,19 @@ describe(isFrameRequest, () => {
   it("only takes the extension's own requests", () => {
     // GIVEN a request, a message from the page with another source, and a malformed one
     const messages = [
-      { source: "figcraft-snapshot:capture-frame", id: "f00d" },
-      { source: "some-widget", id: "f00d" },
-      { source: "figcraft-snapshot:capture-frame", id: 42 },
+      {
+        source: "figcraft-snapshot:capture-frame",
+        kind: "pick",
+        id: "f00d",
+        to: 0,
+      },
+      { source: "some-widget", kind: "pick", id: "f00d", to: 0 },
+      {
+        source: "figcraft-snapshot:capture-frame",
+        kind: "pick",
+        id: 42,
+        to: 0,
+      },
     ];
 
     // WHEN checking each

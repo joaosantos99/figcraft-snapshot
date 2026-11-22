@@ -12,6 +12,7 @@ import {
 } from "@/src/capture/background-image";
 import { cssColor } from "@/src/capture/color";
 import {
+  boxChildren,
   isCanvas,
   isElement,
   isIframe,
@@ -152,7 +153,24 @@ const fillViewport = (
   return page;
 };
 
-/** Whether the element shows at all: not a non-painting tag, not hidden, not fully transparent. */
+/** The elements laid out in `el`'s box that may paint. */
+const childElements = (el: Element): Element[] =>
+  boxChildren(el).filter(
+    (child): child is Element =>
+      isElement(child) && !SKIP_TAGS.has(child.tagName)
+  );
+
+const isSizeless = (rect: DOMRect): boolean =>
+  rect.width === 0 && rect.height === 0;
+
+/** Whether the element hides what overflows its box. */
+const clipsOverflow = (style: CSSStyleDeclaration): boolean =>
+  style.overflowX !== "visible" || style.overflowY !== "visible";
+
+/**
+ * Whether the element shows at all: not a non-painting tag, not hidden, not fully transparent.
+ * A box without size still shows what overflows it: canvases put their content in one.
+ */
 const isShown = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -160,10 +178,51 @@ const isShown = (
 ): boolean =>
   !SKIP_TAGS.has(el.tagName) &&
   style.display !== "none" &&
-  style.display !== "contents" &&
   style.visibility !== "hidden" &&
   Number.parseFloat(style.opacity) !== 0 &&
-  (rect.width > 0 || rect.height > 0);
+  (!isSizeless(rect) ||
+    (!clipsOverflow(style) && childElements(el).length > 0));
+
+/** Where the element's layer goes in its parent's, and how it looks there apart from paint. */
+const placement = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  parent: DOMRect,
+  parentLayout: Layout | null
+) => {
+  const opacity = Number.parseFloat(style.opacity);
+  const positioned =
+    style.position === "absolute" || style.position === "fixed";
+  return {
+    x: rect.left - parent.left,
+    y: rect.top - parent.top,
+    w: rect.width,
+    h: rect.height,
+    opacity: Number.isFinite(opacity) ? opacity : 1,
+    radius: radiusOf(style, rect.width),
+    clip: [style.overflowX, style.overflowY, style.overflow].includes("hidden"),
+    positioned,
+    ...(positioned ? {} : flexChild(style, parentLayout)),
+  };
+};
+
+/** The one text layer for an element that holds only inline text, with its styled runs. */
+const inlineTextLayer = (
+  el: Element,
+  inline: Parameters<typeof inlineRun>[0],
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): SnapNode | null => {
+  const doc = el.ownerDocument;
+  const run = inlineRun(
+    inline,
+    style,
+    rect,
+    (inner) => characterStyleOf(inner, doc),
+    true
+  );
+  return run && textLayer(run, style, doc);
+};
 
 interface Contents {
   readonly isRoot: boolean;
@@ -355,9 +414,7 @@ class Walker {
     const kind = kindOf({
       isRoot: depth === 0,
       hasElementChildren:
-        isIframe(el) ||
-        (inline === null &&
-          [...el.children].some((child) => !SKIP_TAGS.has(child.tagName))),
+        isIframe(el) || (inline === null && childElements(el).length > 0),
       hasPaint: fills.length > 0 || stroke !== null,
       hasLayout: layout !== null,
       hasText: inline !== null || textNodes.length > 0 || control !== null,
@@ -370,26 +427,13 @@ class Walker {
       this.#warnings.push(TURNED);
     }
 
-    const opacity = Number.parseFloat(style.opacity);
-    const positioned =
-      style.position === "absolute" || style.position === "fixed";
     const node = snapNode({
       kind,
       name: layerName(el),
-      x: rect.left - parent.left,
-      y: rect.top - parent.top,
-      w: rect.width,
-      h: rect.height,
-      opacity: Number.isFinite(opacity) ? opacity : 1,
+      ...placement(style, rect, parent, parentLayout),
       fills,
       stroke,
-      radius: radiusOf(style, rect.width),
-      clip: [style.overflowX, style.overflowY, style.overflow].includes(
-        "hidden"
-      ),
       layout,
-      positioned,
-      ...(positioned ? {} : flexChild(style, parentLayout)),
     });
 
     if (isIframe(el)) {
@@ -405,15 +449,7 @@ class Walker {
         node
       );
     } else {
-      const doc = el.ownerDocument;
-      const run = inlineRun(
-        inline,
-        style,
-        rect,
-        (inner) => characterStyleOf(inner, doc),
-        true
-      );
-      const text = run && textLayer(run, style, doc);
+      const text = inlineTextLayer(el, inline, style, rect);
       if (text) {
         node.children.push(text);
       }
@@ -421,6 +457,11 @@ class Walker {
 
     if (kind === "TEXT") {
       return textElementLayer(node);
+    }
+    if (isSizeless(rect)) {
+      // Only there for what overflows it, which keeps its measured place.
+      node.layout = null;
+      return node.children.length > 0 ? node : null;
     }
     if (kind === "FRAME") {
       node.layout = autoLayoutOf(node, layout, paddingOf(style));
@@ -430,7 +471,7 @@ class Walker {
 
   /**
    * The page in a same-site iframe, inside the iframe's frame and clipped to it, where its own
-   * scroll put it. An iframe from another site can't be read: it stays an empty frame.
+   * scroll put it. Another site's page comes from `readFrame`; when it can't, the frame stays empty.
    */
   async walkFrame(
     frame: HTMLIFrameElement,
@@ -458,9 +499,11 @@ class Walker {
       return;
     }
     // Another site's page: only a script in that frame can read it.
-    const remote = this.#readFrame ? await this.#readFrame(frame) : null;
-    if (!remote) {
-      this.#warnings.push(OTHER_SITE_FRAME);
+    const remote = this.#readFrame
+      ? await this.#readFrame(frame)
+      : OTHER_SITE_FRAME;
+    if (typeof remote === "string") {
+      this.#warnings.push(remote);
       return;
     }
     remote.root.x += left;
@@ -502,10 +545,7 @@ class Walker {
     node: SnapNode
   ): Promise<void> {
     const texts = new Set<Node>(parent.textNodes);
-    for (const child of [
-      ...el.childNodes,
-      ...(el.shadowRoot?.childNodes ?? []),
-    ]) {
+    for (const child of boxChildren(el)) {
       let layer: SnapNode | null = null;
       if (isText(child) && texts.has(child)) {
         const doc = el.ownerDocument;
@@ -535,10 +575,12 @@ class Walker {
 }
 
 /**
- * Reads the page in an iframe from another site, which this page can't: `null` when it can't be
- * read (no permission, no answer).
+ * Reads the page in an iframe from another site, which this page can't, or says why it couldn't:
+ * the warning for leaving it out.
  */
-export type ReadFrame = (frame: HTMLIFrameElement) => Promise<FramePage | null>;
+export type ReadFrame = (
+  frame: HTMLIFrameElement
+) => Promise<FramePage | string>;
 
 /** A page captured in its own frame, to be placed in the iframe that shows it. */
 export interface FramePage {

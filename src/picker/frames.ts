@@ -48,18 +48,65 @@ export const pageRect = (el: Element): DOMRect => {
   return new DOMRect(x, y, rect.width, rect.height);
 };
 
+/** The iframes in `windows`' pages whose own page can't be read: from another site. */
+export const otherSiteFrames = (
+  windows: readonly Window[]
+): HTMLIFrameElement[] =>
+  windows.flatMap((win) =>
+    [...win.document.querySelectorAll("iframe")].filter(
+      (frame) => frame.contentDocument === null
+    )
+  );
+
+/**
+ * Keep the pointer and keys out of `frames` while the picker is open: over another site's
+ * iframe, events would go to that site and never reach the picker. Returns what undoes it.
+ */
+export const shieldFrames = (
+  frames: readonly HTMLIFrameElement[]
+): (() => void) => {
+  const restore = frames.map((frame) => {
+    const { pointerEvents } = frame.style;
+    frame.style.pointerEvents = "none";
+    if (frame.ownerDocument.activeElement === frame) {
+      frame.blur();
+    }
+    return () => {
+      frame.style.pointerEvents = pointerEvents;
+    };
+  });
+  return () => {
+    for (const undo of restore) {
+      undo();
+    }
+  };
+};
+
+const contains = (rect: DOMRect, x: number, y: number): boolean =>
+  x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+
 /**
  * What the pointer at (`x`, `y`) in `win` picks, picking in `doc` (the page of the current pick,
- * the top page before there is one). Over that page, the element there; over an iframe in it, that
- * iframe as a whole, until ↓ steps inside.
+ * the top page before there is one). Over that page, the element there, or one of `shielded`
+ * (another site's iframe, which the browser's hit test now passes through) as a whole; over a
+ * same-site iframe in it, that iframe as a whole, until ↓ steps inside.
  */
 export const hoverTarget = (
   win: Window,
   x: number,
   y: number,
-  doc: Document
+  doc: Document,
+  shielded: readonly HTMLIFrameElement[] = []
 ): Element | null => {
   if (doc === win.document) {
+    const frame = shielded.find(
+      (candidate) =>
+        candidate.ownerDocument === doc &&
+        contains(candidate.getBoundingClientRect(), x, y)
+    );
+    if (frame) {
+      return frame;
+    }
     const el = win.document.elementFromPoint(x, y);
     return el !== null && isPickable(el) ? el : null;
   }

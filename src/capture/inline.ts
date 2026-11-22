@@ -1,4 +1,10 @@
-import { isElement, isHtmlElement, isText, styleOf } from "@/src/capture/dom";
+import {
+  boxChildren,
+  isElement,
+  isHtmlElement,
+  isText,
+  styleOf,
+} from "@/src/capture/dom";
 import type { CharacterStyle } from "@/src/capture/model";
 import { transformText } from "@/src/capture/style";
 import { lineCount } from "@/src/capture/text";
@@ -41,7 +47,6 @@ const isTransparent = (color: string): boolean =>
 const isPlainInline = (el: Element, style: CSSStyleDeclaration): boolean =>
   isHtmlElement(el) &&
   !REPLACED.has(el.tagName) &&
-  el.shadowRoot === null &&
   style.display === "inline" &&
   (style.position === "static" || style.position === "relative") &&
   style.visibility === "visible" &&
@@ -68,11 +73,7 @@ export const inlineItems = (
   el: Element,
   style: CSSStyleDeclaration
 ): InlineItem[] | null => {
-  if (
-    BOX_LAYOUTS.has(style.display) ||
-    el.shadowRoot !== null ||
-    style.whiteSpace.startsWith("pre")
-  ) {
+  if (BOX_LAYOUTS.has(style.display) || style.whiteSpace.startsWith("pre")) {
     return null;
   }
   const items: InlineItem[] = [];
@@ -80,7 +81,8 @@ export const inlineItems = (
     parent: Element,
     parentStyle: CSSStyleDeclaration
   ): boolean => {
-    for (const child of parent.childNodes) {
+    // Through shadow roots and slots, as the browser lays the text out.
+    for (const child of boxChildren(parent)) {
       if (isText(child)) {
         items.push({ node: child, style: parentStyle });
       } else if (isElement(child)) {

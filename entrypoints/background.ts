@@ -41,37 +41,52 @@ const injectPicker = (tabId: number | undefined) =>
         Effect.ignore
       );
 
-/** Where to hand each frame's layers: the frame that asked for them, by request id. */
-const expecting = new Map<
-  string,
-  { readonly tabId: number; readonly frameId: number }
->();
+/** Hand a frame's answer to the frame of the same tab that asked: its script takes only its ids. */
+const forward = async (
+  message: Extract<FrameMessage, { readonly to: number }>,
+  tabId: number | undefined
+) => {
+  if (tabId !== undefined) {
+    // The frame answers nothing back; a closed port isn't an error here.
+    await browser.tabs
+      .sendMessage(tabId, message, { frameId: message.to })
+      .catch(() => null);
+  }
+};
+
+/** Whether other sites' iframes can be read, with the script put in any added since, for the top page. */
+const readFrames = async (
+  tabId: number | undefined,
+  frameId: number | undefined
+): Promise<boolean> => {
+  const allowed = await canReadFrames();
+  // From the top page only: frames reading their own iframes would inject over and over.
+  if (allowed && tabId !== undefined && frameId === 0) {
+    await Effect.runPromise(injectFrameScripts(tabId));
+  }
+  return allowed;
+};
 
 const onFrameMessage = async (
   message: FrameMessage,
   sender: Browser.runtime.MessageSender
-): Promise<boolean | null> => {
+): Promise<boolean | number | null> => {
   const tabId = sender.tab?.id;
   switch (message.type) {
     case "can-read-frames": {
       return await canReadFrames();
     }
-    case "expect-frame": {
-      if (tabId !== undefined && sender.frameId !== undefined) {
-        expecting.set(message.id, { tabId, frameId: sender.frameId });
-      }
-      return null;
+    case "read-frames": {
+      return await readFrames(tabId, sender.frameId);
     }
-    case "frame-page": {
-      // Only to the frame that registered this id, in the same tab: nobody else gets the layers.
-      const asker = expecting.get(message.id);
-      expecting.delete(message.id);
-      if (asker !== undefined && asker.tabId === tabId) {
-        // The frame answers nothing back; a closed port isn't an error here.
-        await browser.tabs
-          .sendMessage(asker.tabId, message, { frameId: asker.frameId })
-          .catch(() => null);
-      }
+    case "own-frame-id": {
+      return sender.frameId ?? null;
+    }
+    case "frame-started":
+    case "frame-page":
+    case "frame-picked":
+    case "frame-pick-ended": {
+      await forward(message, tabId);
       return null;
     }
     case "allow-frames": {

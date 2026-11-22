@@ -5,9 +5,16 @@ import type { Picked } from "@/entrypoints/picker.content/picker";
 import { revealPage } from "@/src/capture/reveal";
 import { OTHER_SITE_FRAME, layerName } from "@/src/capture/walk";
 import { writeFigToClipboard } from "@/src/clipboard/write";
-import { buildFig } from "@/src/fig/build";
-import { frameReader, framesAllowed } from "@/src/frames/read";
+import { buildFig, buildFigFromPage } from "@/src/fig/build";
 import {
+  canReadFrames,
+  frameReader,
+  framesAllowed,
+  pickInFrame,
+  pickedPage,
+} from "@/src/frames/read";
+import {
+  ALLOWED_MESSAGE,
   OTHER_SITES_OFFER,
   REVEALING_MESSAGE,
   copiedMessage,
@@ -35,11 +42,33 @@ const copy = async (element: Element, whole: boolean) => {
   return { warnings, readsFrames: (await reader) !== undefined };
 };
 
+/** Copy what was picked inside another site's iframe, from the layers its frame sends back. */
+const copyFromFrame = async ({ element, notify }: Picked, id: string) => {
+  const fig = pickedPage(id).then(async (page) => {
+    if (typeof page === "string") {
+      throw new TypeError(page);
+    }
+    return await buildFigFromPage(page, layerName(element));
+  });
+  try {
+    await writeFigToClipboard(fig.then(({ bytes }) => bytes));
+    const { warnings } = await fig;
+    notify(copiedMessage(warnings, navigator.userAgent));
+  } catch (error) {
+    notify(failedMessage(error));
+  }
+};
+
 /**
  * Copy the picked element. When that left out iframes from other sites only because the
  * extension may not read them, offer to allow it, and copy again once allowed.
  */
-const capture = async ({ element, notify, status, offer }: Picked) => {
+const capture = async (picked: Picked) => {
+  const { element, notify, status, offer } = picked;
+  if (picked.remote !== undefined) {
+    await copyFromFrame(picked, picked.remote);
+    return;
+  }
   const whole = isWholePage(element);
   if (whole) {
     status(REVEALING_MESSAGE);
@@ -52,7 +81,11 @@ const capture = async ({ element, notify, status, offer }: Picked) => {
     }
     offer(OTHER_SITES_OFFER, browser.runtime.getURL("/allow.html"));
     await framesAllowed();
-    // The click on Allow is the gesture this second clipboard write runs under.
+    // The click on Allow happened in its extension page, which still holds the
+    // focus and its place in the bar: back to the page before the clipboard
+    // write, which needs the page focused.
+    status(ALLOWED_MESSAGE);
+    window.focus();
     const again = await copy(element, false);
     notify(copiedMessage(again.warnings, navigator.userAgent));
   } catch (error) {
@@ -62,9 +95,13 @@ const capture = async ({ element, notify, status, offer }: Picked) => {
 
 const pickAndCapture = async (ctx: ContentScriptContext, scope: Scope) => {
   scope[OPEN] = true;
-  const picked = await openPicker(ctx);
+  // Picking inside other sites' iframes needs the extension's script in them.
+  const picked = await openPicker(
+    ctx,
+    (await canReadFrames()) ? { pickInFrame } : {}
+  );
   scope[OPEN] = false;
-  if (picked) {
+  if (picked !== undefined && picked !== "up") {
     await capture(picked);
   }
 };

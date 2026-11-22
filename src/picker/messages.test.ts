@@ -24,18 +24,22 @@ describe(pasteShortcut, () => {
 });
 
 describe(copiedMessage, () => {
-  it("counts what was left out", () => {
+  it("says what was left out, or counts it", () => {
     // GIVEN no warnings, one, and two
-    const warnings = [[], ["a"], ["a", "b"]];
+    const warnings = [
+      [],
+      ["iframes from other sites were left out"],
+      ["a", "b"],
+    ];
 
     // WHEN writing the message for each
     const messages = warnings.map((list) => copiedMessage(list, MAC));
 
-    // THEN the count follows the paste hint
+    // THEN the warning, or the count, follows the paste hint
     expect(messages).toStrictEqual([
       "Snapshot copied — press ⌘V in FigCraft",
-      "Snapshot copied — press ⌘V in FigCraft (1 thing left out)",
-      "Snapshot copied — press ⌘V in FigCraft (2 things left out)",
+      "Snapshot copied — press ⌘V in FigCraft · iframes from other sites were left out",
+      "Snapshot copied — press ⌘V in FigCraft · 2 things left out",
     ]);
   });
 });

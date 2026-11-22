@@ -13,6 +13,9 @@ export const wholePageShortcut = (userAgent: string): string =>
 /** The bar's message while the page scrolls through to reveal what only shows on scroll. */
 export const REVEALING_MESSAGE = "Revealing the page…";
 
+/** The bar's message while the copy retries with the now-allowed iframes. */
+export const ALLOWED_MESSAGE = "Copying the page with its iframes…";
+
 /** The bar's message once the snapshot is on the clipboard. */
 export const copiedMessage = (
   warnings: readonly string[],
@@ -22,7 +25,10 @@ export const copiedMessage = (
   if (warnings.length === 0) {
     return copied;
   }
-  return `${copied} (${warnings.length} ${warnings.length === 1 ? "thing" : "things"} left out)`;
+  // One kind of thing says what it was; several are counted, to keep the bar short.
+  return warnings.length === 1
+    ? `${copied} · ${warnings[0]}`
+    : `${copied} · ${warnings.length} things left out`;
 };
 
 /** The bar's message when the snapshot couldn't be copied. */
@@ -32,3 +38,7 @@ export const failedMessage = (error: unknown): string =>
 /** The bar's message when a copy left out iframes from other sites for lack of permission. */
 export const OTHER_SITES_OFFER =
   "Copied without the iframes from other sites. Include them?";
+
+/** The bar while picking inside another site's iframe, whose own picker has the keys. */
+export const FRAME_PICKING_MESSAGE =
+  "Picking inside the iframe · ↑ at its top to come back · Esc to cancel";

@@ -176,6 +176,29 @@ describe(autoLayoutOf, () => {
     ]);
   });
 
+  it("spaces the child after a held one from where the held one ends on the page", () => {
+    // GIVEN a left-aligned child, an indented one, and one 4px below it
+    const node = snapNode({
+      w: 400,
+      h: 120,
+      children: [
+        snapNode({ name: "a", w: 100, h: 20 }),
+        snapNode({ name: "b", y: 20, w: 100, h: 20 }),
+        snapNode({ name: "indented", x: 30, y: 60, w: 100, h: 20 }),
+        snapNode({ name: "after", y: 84, w: 100, h: 20 }),
+      ],
+    });
+
+    // WHEN fitting its auto layout
+    autoLayoutOf(node, null, NO_PADDING);
+
+    // THEN the spacer before the last child holds those 4px
+    const spacers = node.children
+      .filter((child) => child.name === "Spacer")
+      .map((child) => child.h);
+    expect(spacers.at(-1)).toBe(4);
+  });
+
   it("gives up when children overlap along the layout", () => {
     // GIVEN a flex row whose second child is pulled over the first by a negative margin
     const node = snapNode({

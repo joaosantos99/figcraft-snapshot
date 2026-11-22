@@ -168,19 +168,19 @@ const placeChildren = (
 ): SnapNode[] => {
   const { direction, even, crossStart, crossSize, align, fitOf } = placement;
   const placed: SnapNode[] = [];
-  let previous: SnapNode | undefined;
+  // Where the previous child ends, read before a holder moves it into its own frame.
+  let previousEnd: number | undefined;
   for (const child of children) {
     if (child.positioned) {
       placed.push(child);
       continue;
     }
-    const { start } = mainSpan(direction, child);
-    const space =
-      previous === undefined ? 0 : start - mainSpan(direction, previous).end;
+    const { start, end } = mainSpan(direction, child);
+    const space = previousEnd === undefined ? 0 : start - previousEnd;
     if (!even && space > EVEN) {
       placed.push(spacer(direction, start - space, crossStart, round2(space)));
     }
-    previous = child;
+    previousEnd = end;
     const fit = fitOf(child);
     if (align === "BASELINE") {
       placed.push(child);
