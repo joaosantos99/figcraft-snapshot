@@ -127,17 +127,28 @@ export const frameReader = async (): Promise<ReadFrame | undefined> => {
 
 /**
  * Let the user pick inside another site's iframe, with the picker the extension's script runs
- * there. The layers of what they pick come later, from `pickedPage`.
+ * there. The layers of what they pick come later, from `pickedPage`. A frame that never says
+ * it got the request has no script of ours in it, and answers `silent`: nothing to pick in.
  */
 export const pickInFrame = async (
   frame: HTMLIFrameElement
 ): Promise<FramePickOutcome> => {
+  // Iframes added since the picker opened get the script now, like a copy's capture does.
+  if ((await send({ type: "read-frames" })) !== true) {
+    return { kind: "silent" };
+  }
   const id = randomId();
   const { promise, resolve } = Promise.withResolvers<FramePickOutcome>();
   picking.set(id, resolve);
+  const start = awaitStart(id);
   // Waiting for the layers starts now, so they can't arrive before anyone listens.
   picked.set(id, awaitPage(id));
   await ask(frame, "pick", id);
+  if (!(await start)) {
+    picking.delete(id);
+    picked.delete(id);
+    return { kind: "silent" };
+  }
   return await promise;
 };
 

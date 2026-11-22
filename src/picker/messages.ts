@@ -42,3 +42,6 @@ export const OTHER_SITES_OFFER =
 /** The bar while picking inside another site's iframe, whose own picker has the keys. */
 export const FRAME_PICKING_MESSAGE =
   "Picking inside the iframe · ↑ at its top to come back · Esc to cancel";
+
+/** The bar when another site's iframe never answered, so nothing could be picked inside it. */
+export const FRAME_SILENT_MESSAGE = "Couldn't pick inside this iframe";

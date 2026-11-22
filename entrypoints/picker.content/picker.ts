@@ -10,6 +10,7 @@ import {
 } from "@/src/picker/frames";
 import {
   FRAME_PICKING_MESSAGE,
+  FRAME_SILENT_MESSAGE,
   isApple,
   wholePageShortcut,
 } from "@/src/picker/messages";
@@ -44,7 +45,9 @@ export interface Picked {
 export type FramePickOutcome =
   | { readonly kind: "picked"; readonly id: string }
   | { readonly kind: "up" }
-  | { readonly kind: "escape" };
+  | { readonly kind: "escape" }
+  /** No script of ours answered in the frame: nothing could be picked inside it. */
+  | { readonly kind: "silent" };
 
 export interface PickerOptions {
   /** Picking inside an iframe for the page around it: no hint bar, and ↑ past the top hands back. */
@@ -235,6 +238,12 @@ export const openPicker = async (
         } else if (outcome.kind === "up") {
           unshield = shieldFrames(shielded);
           bar.replaceChildren(...hintNodes());
+          show(frame);
+        } else if (outcome.kind === "silent") {
+          // The frame has no script of ours in it, even after the injection that asking ran:
+          // back out rather than wait for an answer that never comes.
+          unshield = shieldFrames(shielded);
+          bar.replaceChildren(FRAME_SILENT_MESSAGE);
           show(frame);
         } else {
           cancel();

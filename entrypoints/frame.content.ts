@@ -66,6 +66,9 @@ export default defineContentScript({
 
     const pick = async (request: FrameRequest) => {
       const { id, to } = request;
+      // Said at once, so the page around knows this frame's picker is opening, and gives up
+      // on a frame that says nothing: it has no script of ours in it.
+      await send({ type: "frame-started", id, to });
       const picked = await openPicker(ctx, { nested: true, pickInFrame });
       if (picked === "up" || picked === undefined) {
         await send({
