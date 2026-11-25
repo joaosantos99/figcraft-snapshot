@@ -10,7 +10,7 @@ Notes for anyone (human or agent) working on this repository.
 
 - [WXT](https://wxt.dev) for the extension, TypeScript 7, [Effect](https://effect.website) 4
 - Vitest with `@effect/vitest`, happy-dom for DOM tests
-- [Ultracite](https://ultracite.ai) on oxlint (type-aware) and oxfmt
+- [Ultracite](https://ultracite.ai) on oxlint (type-aware) and oxfmt, with the opt-in `anti-slop`, `landmines` and TSDoc presets
 - bun; lefthook runs `ultracite fix` on pre-commit and commitlint on commit-msg
 - release-please for versions, `CHANGELOG.md` and GitHub Releases
 
@@ -45,6 +45,9 @@ After adding or renaming an entrypoint, run `bunx wxt prepare` before `compile`:
 
 - **Imports** go through the `@/` alias (the project root), never `./` or `../`.
 - **Tests** sit next to the code as `*.test.ts`, one behaviour per test, with `// GIVEN`, `// WHEN` and `// THEN` sections.
+- **Comments** stay only in tests (`landmines-style/no-comments` is off for `*.test.ts`). Elsewhere: TSDoc on exported symbols, a single-line `// SAFETY:` before a type assertion, a single-line `// WARNING:` for a real footgun.
+- **TSDoc** on every export, with `@param name - …` and `@returns …` on functions.
+- **Return types** are inferred: pin a contract at the return site with `satisfies` or a typed variable, never an annotation (type predicates excepted).
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (commitlint enforces it): a subject line only. release-please derives versions from them, so never edit `version` or `CHANGELOG.md` by hand.
 - **Manifest versions** are 1 to 4 integers and every store upload must be higher than the last; no prerelease versions.
 - **Permissions** are `activeTab` + `scripting`, plus `<all_urls>` as an _optional_ host permission, asked for only when a copy meets an iframe from another site. Nothing runs on page load, and there is no remote code.
@@ -54,7 +57,9 @@ After adding or renaming an entrypoint, run `bunx wxt prepare` before `compile`:
 
 ### Lint autofix
 
-`ultracite fix` has rewritten `new Blob([bytes.slice()])` to `new Blob([[...bytes]])` and `digest("SHA-1", bytes.slice())` to `digest("SHA-1", [...bytes])`, which silently corrupts the output. Copy bytes with `new Uint8Array(bytes)` instead, and run `bun run check` (plus `bunx oxfmt <files>`) on new code rather than `fix`. `src/fig/` and `src/capture/` turn off `no-bitwise`, `prefer-math-trunc` and `prefer-number-coercion` on purpose (`oxlint.config.ts`).
+`ultracite fix` has rewritten `new Blob([bytes.slice()])` to `new Blob([[...bytes]])` and `digest("SHA-1", bytes.slice())` to `digest("SHA-1", [...bytes])`, which silently corrupts the output. Copy bytes with `new Uint8Array(bytes)` instead, and run `bun run check` (plus `bunx oxfmt <files>`) on new code rather than `fix`. `oxlint.config.ts` turns off `no-bitwise` and `prefer-math-trunc` in `src/fig/` (kiwi varints, float bit rotation and CRC-32 need them, and `| 0` wraps to int32 where `Math.trunc` doesn't), and `prefer-number-coercion` in `src/capture/`, `src/fig/` and `src/picker/` (CSS values like `12px` need `parseFloat`: `Number("12px")` is NaN).
+
+`@interfere/landmines` stays on 0.1.x: Ultracite 8.3.1's preset loads its `/structure`, `/style`, `/testing` and `/types` entry points, which 0.2 dropped.
 
 ## How FigCraft pastes (from its source)
 
