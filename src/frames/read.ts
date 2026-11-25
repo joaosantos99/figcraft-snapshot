@@ -51,6 +51,8 @@ const onFrameAnswer: MessageListener = (message) => {
       isReason(message.page) ? message.page : fromWire(message.page)
     );
     pagesByRequest.delete(message.id);
+    pickingByRequest.get(message.id)?.({ kind: "picked", id: message.id });
+    pickingByRequest.delete(message.id);
   } else if (message.type === "frame-picked") {
     pickingByRequest.get(message.id)?.({ kind: "picked", id: message.id });
     pickingByRequest.delete(message.id);
@@ -91,15 +93,18 @@ export const send = async (message: FrameMessage) => {
 export const canReadFrames = async () =>
   (await send({ type: "can-read-frames" })) === true;
 
-const awaitPage = async (id: string) => {
+const awaitPage = (id: string) => {
   const { promise, resolve } = Promise.withResolvers<FramePage | string>();
   pagesByRequest.set(id, resolve);
-  setTimeout(() => {
-    pagesByRequest.delete(id);
-    resolve(FRAME_SLOW);
-  }, FRAME_TIMEOUT_MS);
 
-  return await promise;
+  const expire = () => {
+    setTimeout(() => {
+      pagesByRequest.delete(id);
+      resolve(FRAME_SLOW);
+    }, FRAME_TIMEOUT_MS);
+  };
+
+  return { page: promise, expire };
 };
 
 const awaitStart = async (id: string) => {
@@ -140,7 +145,8 @@ const ask = async (
 const readFrame: ReadFrame = async (frame) => {
   const id = randomId();
   const start = awaitStart(id);
-  const page = awaitPage(id);
+  const { page, expire } = awaitPage(id);
+  expire();
   await ask(frame, "capture", id);
 
   return (await start) ? await page : FRAME_SILENT;
@@ -162,7 +168,9 @@ export const frameReader = async () =>
  * Let the user pick inside another site's iframe, with the picker the extension's script runs
  * there. Iframes added since the picker opened get the script first, like a copy's capture does.
  * The layers of what they pick come later, from `pickedPage`: waiting for them starts with the
- * request, so they can't arrive before anyone listens.
+ * request, so they can't arrive before anyone listens, and the time they get starts with the
+ * pick, so the user can take as long as they like to choose. A frame that fails before a pick
+ * ends it as picked, and `pickedPage` gives why.
  *
  * @param frame - Another site's iframe.
  * @returns How picking in it ended; `silent` when the frame never said it got the request: no
@@ -177,17 +185,31 @@ export const pickInFrame = async (frame: HTMLIFrameElement) => {
   const { promise, resolve } = Promise.withResolvers<FramePickOutcome>();
   pickingByRequest.set(id, resolve);
   const start = awaitStart(id);
-  pickedPagesByRequest.set(id, awaitPage(id));
+  const { page, expire } = awaitPage(id);
+  pickedPagesByRequest.set(id, page);
   await ask(frame, "pick", id);
 
-  if (!(await start)) {
+  const forget = () => {
     pickingByRequest.delete(id);
+    pagesByRequest.delete(id);
     pickedPagesByRequest.delete(id);
+  };
+
+  if (!(await start)) {
+    forget();
 
     return { kind: "silent" } satisfies FramePickOutcome;
   }
 
-  return await promise;
+  const outcome = await promise;
+
+  if (outcome.kind === "picked") {
+    expire();
+  } else {
+    forget();
+  }
+
+  return outcome;
 };
 
 /**
