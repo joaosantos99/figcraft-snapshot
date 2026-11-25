@@ -507,6 +507,14 @@ const shapeNode = (
   }
   const style = styleOf(el);
   const user = shapePath(tag, (name) => el.getAttribute(name));
+  if (
+    user === null &&
+    tag === "path" &&
+    (el.getAttribute("d") ?? "").trim() !== ""
+  ) {
+    // Path data the parser couldn't follow: the browser's drawing of it is the safer copy.
+    throw new UnsupportedError();
+  }
   if (!user || user.length === 0) {
     return null;
   }

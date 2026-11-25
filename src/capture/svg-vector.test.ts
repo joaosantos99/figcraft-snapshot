@@ -145,6 +145,16 @@ describe(trySvgVectorNodes, () => {
     expect(trySvgVectorNodes(el, BOX)).toBeNull();
   });
 
+  it("gives up on path data the parser can't follow so the whole thing rasterizes", () => {
+    // GIVEN an svg whose second path stops short of a number its command needs
+    const el = svg(
+      `fill="rgb(0, 0, 0)"><path d="M0 0L10 10"/><path d="M0 0L"/></svg>`
+    );
+    // WHEN the svg becomes vector layers
+    // THEN the answer is null, rather than the first path alone
+    expect(trySvgVectorNodes(el, BOX)).toBeNull();
+  });
+
   it("gives up on a shape whose fill points at a gradient that isn't there", () => {
     // GIVEN a shape filled from a url that names nothing
     const el = svg(`fill="url(#nope)"><path d="M0 0L10 0L10 10Z"/></svg>`);
