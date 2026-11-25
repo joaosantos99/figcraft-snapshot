@@ -207,7 +207,7 @@ const placeChildren = (
  *   child that sits anywhere else goes in a holder frame that keeps it there
  *
  * Changes `node.children` (spacers, holders) and the children's `stretch`. `null` when the
- * children overlap along the main axis, which auto layout can't do.
+ * children overlap along the main axis or reach past the frame's ends, which auto layout can't do.
  */
 const fitLayout = (node: SnapNode, layout: FlexLayout): FlexLayout | null => {
   const direction = layout.mode;
@@ -221,6 +221,15 @@ const fitLayout = (node: SnapNode, layout: FlexLayout): FlexLayout | null => {
     return null;
   }
   const horizontal = direction === "HORIZONTAL";
+  // Measured before placing: a holder moves its child to its own corner.
+  const leading = round2(mainSpan(direction, first).start);
+  const trailing = round2(
+    (horizontal ? node.w : node.h) - mainSpan(direction, last).end
+  );
+  // Children reaching past the frame's ends would need negative padding.
+  if (leading < -EVEN || trailing < -EVEN) {
+    return null;
+  }
   const [top, right, bottom, left] = layout.padding;
   const crossStart = horizontal ? top : left;
   const crossEnd =
@@ -251,12 +260,6 @@ const fitLayout = (node: SnapNode, layout: FlexLayout): FlexLayout | null => {
     ? layout.crossAlign
     : commonAlign(flow.map(fitOf));
 
-  // Measured before placing: a holder moves its child to its own corner.
-  const before = round2(mainSpan(direction, first).start);
-  const after = round2(
-    (horizontal ? node.w : node.h) - mainSpan(direction, last).end
-  );
-
   node.children = placeChildren(node.children, {
     direction,
     even,
@@ -269,8 +272,8 @@ const fitLayout = (node: SnapNode, layout: FlexLayout): FlexLayout | null => {
     ...layout,
     gap: round2(gap),
     padding: horizontal
-      ? [top, after, bottom, before]
-      : [before, right, after, left],
+      ? [top, trailing, bottom, leading]
+      : [leading, right, trailing, left],
     crossAlign: align,
   };
 };

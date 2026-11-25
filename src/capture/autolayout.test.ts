@@ -191,6 +191,21 @@ describe(autoLayoutOf, () => {
     expect(layout?.padding).toStrictEqual([16, 0, 16, 0]);
   });
 
+  it("gives up when a child reaches past the frame's start", () => {
+    // GIVEN a 20px box whose 36px line starts 20px above it
+    const node = snapNode({
+      w: 296,
+      h: 20,
+      children: [snapNode({ name: "line", y: -20, w: 296, h: 36 })],
+    });
+
+    // WHEN fitting its auto layout
+    const layout = autoLayoutOf(node, null, NO_PADDING);
+
+    // THEN there is none, and the line keeps its place
+    expect(layout).toBeNull();
+  });
+
   it("spaces the child after a held one from where the held one ends on the page", () => {
     // GIVEN a left-aligned child, an indented one, and one 4px below it
     const node = snapNode({
