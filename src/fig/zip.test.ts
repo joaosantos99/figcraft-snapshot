@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 import { crc32, storedZip } from "@/src/fig/zip";
 
-const text = (value: string): Uint8Array => new TextEncoder().encode(value);
+const text = (value: string) => new TextEncoder().encode(value);
 
 describe(crc32, () => {
   it("matches the standard check value", () => {

@@ -4,7 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 import { sha1 } from "@/src/fig/sha1";
 
-const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
+const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
 describe(sha1, () => {
   it("matches the standard test vectors", () => {
@@ -32,6 +32,7 @@ describe(sha1, () => {
 
     // WHEN hashing each here and with Node
     const ours = inputs.map((bytes) => hex(sha1(bytes)));
+
     const node = inputs.map((bytes) =>
       createHash("sha1").update(bytes).digest("hex")
     );

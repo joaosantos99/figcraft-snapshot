@@ -8,10 +8,7 @@ struct Point float x, float y
 message Thing Kind kind=1, Point[] points=3
 `;
 
-const ascii = (text: string): number[] => [
-  ...new TextEncoder().encode(text),
-  0,
-];
+const ascii = (text: string) => [...new TextEncoder().encode(text), 0];
 
 describe(parseSchema, () => {
   it("reads enums, structs and messages with their values and ids", () => {

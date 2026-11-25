@@ -2,9 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 
 import { ByteWriter } from "@/src/fig/kiwi/writer";
 
-const written = (write: (writer: ByteWriter) => void): number[] => {
+const written = (write: (writer: ByteWriter) => void) => {
   const writer = new ByteWriter();
   write(writer);
+
   return [...writer.finish()];
 };
 

@@ -8,9 +8,8 @@ import {
   radialGradientTransform,
 } from "@/src/fig/geometry";
 
-/** Rounded, with -0 as 0, so matrices compare by value. */
-const tidy = (m: Affine): number[] =>
-  m.map((value) => Math.round(value * 1e9) / 1e9 + 0);
+// Rounded, with -0 as 0, so matrices compare by value.
+const tidy = (m: Affine) => m.map((value) => Math.round(value * 1e9) / 1e9 + 0);
 
 describe(invertAffine, () => {
   it("undoes the matrix it inverts", () => {
@@ -36,8 +35,8 @@ describe(invertAffine, () => {
   });
 });
 
-/** Where `point` of the unit box lands in gradient space under paint transform `m`. */
-const apply = ([a, b, c, d, e, f]: Affine, [x, y]: Point): Point => [
+// Where `point` of the unit box lands in gradient space under paint transform `m`.
+const apply = ([a, b, c, d, e, f]: Affine, [x, y]: Point) => [
   Math.round((a * x + c * y + e) * 1e6) / 1e6 + 0,
   Math.round((b * x + d * y + f) * 1e6) / 1e6 + 0,
 ];
