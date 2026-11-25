@@ -1,14 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import type { ClipBox, FrameStyle } from "@/src/capture/walk";
+import type { FrameStyle } from "@/src/capture/walk";
 import { clippedAway, clipsContent, frameFit } from "@/src/capture/walk";
 
-/** A 100×100 box with `overflow-x` and `overflow-y`, whose content reaches `scroll`. */
+// A 100×100 box with `overflow-x` and `overflow-y`, whose content reaches `scroll`.
 const clipBox = (
   overflowX: string,
   overflowY: string,
   scroll?: { readonly w: number; readonly h: number }
-): ClipBox => ({
+) => ({
   overflowX,
   overflowY,
   scrollWidth: scroll?.w ?? 100,
