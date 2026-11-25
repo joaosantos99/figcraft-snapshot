@@ -176,6 +176,21 @@ describe(autoLayoutOf, () => {
     ]);
   });
 
+  it("keeps the padding around a lone held child", () => {
+    // GIVEN a 52px bar holding one 20px line off its centre, 16px from the top and bottom
+    const node = snapNode({
+      w: 1200,
+      h: 52,
+      children: [snapNode({ name: "line", x: 267.5, y: 16, w: 655.5, h: 20 })],
+    });
+
+    // WHEN fitting its auto layout
+    const layout = autoLayoutOf(node, null, NO_PADDING);
+
+    // THEN the padding is 16px top and bottom, as the page put the line
+    expect(layout?.padding).toStrictEqual([16, 0, 16, 0]);
+  });
+
   it("spaces the child after a held one from where the held one ends on the page", () => {
     // GIVEN a left-aligned child, an indented one, and one 4px below it
     const node = snapNode({

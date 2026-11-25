@@ -251,6 +251,12 @@ const fitLayout = (node: SnapNode, layout: FlexLayout): FlexLayout | null => {
     ? layout.crossAlign
     : commonAlign(flow.map(fitOf));
 
+  // Measured before placing: a holder moves its child to its own corner.
+  const before = round2(mainSpan(direction, first).start);
+  const after = round2(
+    (horizontal ? node.w : node.h) - mainSpan(direction, last).end
+  );
+
   node.children = placeChildren(node.children, {
     direction,
     even,
@@ -259,11 +265,6 @@ const fitLayout = (node: SnapNode, layout: FlexLayout): FlexLayout | null => {
     align,
     fitOf,
   });
-
-  const before = round2(mainSpan(direction, first).start);
-  const after = round2(
-    (horizontal ? node.w : node.h) - mainSpan(direction, last).end
-  );
   return {
     ...layout,
     gap: round2(gap),
