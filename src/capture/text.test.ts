@@ -1,10 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import { snapNode } from "@/src/capture/model";
-import type { SnapNode } from "@/src/capture/model";
 import { lineCount, textElementLayer } from "@/src/capture/text";
 
-const run = (name: string, y: number): SnapNode =>
+const run = (name: string, y: number) =>
   snapNode({ kind: "TEXT", name, x: 2, y, w: 60, h: 20 });
 
 describe(textElementLayer, () => {
