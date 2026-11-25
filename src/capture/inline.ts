@@ -362,6 +362,52 @@ const drawnBox = (items: readonly InlineItem[]): DOMRect | null => {
 };
 
 /**
+ * Whether what the box around drawn characters shows is nothing: the element's own clipping kept
+ * it to a sliver (a screen-reader-only run reports full rectangles in a 1px box), or the page
+ * never had it on its canvas (the hanging-indent hack draws at −9999px). Either would paste as
+ * text the page never showed.
+ */
+export const showsNothing = (
+  box: Pick<DOMRect, "width" | "height" | "right">,
+  scrollX: number
+): boolean => box.width < 2 || box.height < 2 || box.right + scrollX <= 0;
+
+/** The parts of a computed style that say what a box clips and how thick its edges are. */
+export type ClipBoxStyle = Pick<
+  CSSStyleDeclaration,
+  | "overflowX"
+  | "overflowY"
+  | "borderTopWidth"
+  | "borderRightWidth"
+  | "borderBottomWidth"
+  | "borderLeftWidth"
+>;
+
+/**
+ * Whether the element, which keeps what overflows its box, shows almost none of `box`: what
+ * shows of the characters' rectangles is their overlap with the element's padding box, and the
+ * browser reports those rectangles unclipped. A screen-reader-only element (1px tall,
+ * `overflow: hidden`) hides its text this way.
+ */
+export const clippedToNothing = (
+  style: ClipBoxStyle,
+  rect: Pick<DOMRect, "left" | "top" | "right" | "bottom">,
+  box: Pick<DOMRect, "left" | "top" | "right" | "bottom">
+): boolean => {
+  if (style.overflowX === "visible" && style.overflowY === "visible") {
+    return false;
+  }
+  const left = Math.max(box.left, rect.left + px(style.borderLeftWidth));
+  const top = Math.max(box.top, rect.top + px(style.borderTopWidth));
+  const right = Math.min(box.right, rect.right - px(style.borderRightWidth));
+  const bottom = Math.min(
+    box.bottom,
+    rect.bottom - px(style.borderBottomWidth)
+  );
+  return right - left < 2 || bottom - top < 2;
+};
+
+/**
  * `items` as one run of text in the element at `rect` with computed `style`: its characters, line
  * breaks and styled stretches, placed where the browser drew them. Text on several lines fills the
  * element's content box, as it does on the page. With `ownsElement` (the element holds only this
@@ -377,6 +423,11 @@ export const inlineRun = (
 ): TextRun | null => {
   const box = drawnBox(items);
   if (box === null) {
+    return null;
+  }
+  const piece = items.find((item): item is Piece => item !== "break");
+  const scrollX = piece?.node.ownerDocument.defaultView?.scrollX ?? 0;
+  if (showsNothing(box, scrollX) || clippedToNothing(style, rect, box)) {
     return null;
   }
   const lines = measureLines(items);

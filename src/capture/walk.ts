@@ -205,9 +205,45 @@ const clipsOverflow = (style: CSSStyleDeclaration): boolean =>
   style.overflowX !== "visible" || style.overflowY !== "visible";
 
 /**
- * Whether the element shows at all: not a non-painting tag, not hidden, not fully transparent.
- * A box without size still shows what overflows it: canvases put their content in one.
+ * The two properties a hiding `clip` comes from, read off a computed style (`clip` is deprecated,
+ * but the screen-reader-only rules that use it still reach the page).
  */
+export interface ClipStyle {
+  readonly clip: string;
+  readonly clipPath: string;
+}
+
+/**
+ * A `clip` or `clip-path` that shows nothing of the element, whatever its size: the
+ * screen-reader-only pattern (`clip: rect(0, 0, 0, 0)`, `clip-path: inset(50%)`, a shape of
+ * radius 0), where the box is still laid out and its text reports full rectangles.
+ */
+export const clippedAway = (style: ClipStyle): boolean => {
+  const rect = /^rect\((?<sides>[^)]*)\)$/u.exec(style.clip)?.groups?.sides;
+  if (rect !== undefined) {
+    const sides = rect.split(/[\s,]+/u).map((side) => Number.parseFloat(side));
+    if (sides.length === 4 && sides.every((side) => side === 0)) {
+      return true;
+    }
+  }
+  if (/^(?:circle|ellipse)\(\s*0(?![\d.])/u.test(style.clipPath)) {
+    return true;
+  }
+  const inset = /^inset\((?<sides>[^)]+)\)$/u.exec(style.clipPath)?.groups
+    ?.sides;
+  if (inset?.includes("%") !== true) {
+    return false;
+  }
+  // All sides cut by half the box or more leave nothing at any size.
+  const sides = inset
+    .trim()
+    .split(/[\s,]+/u)
+    .map((side) => Number.parseFloat(side));
+  return sides.length > 0 && sides.every((side) => side >= 50);
+};
+
+/** Whether the element shows at all: not a non-painting tag, not hidden, not fully transparent.
+ * A box without size still shows what overflows it: canvases put their content in one. */
 const isShown = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -217,6 +253,15 @@ const isShown = (
   style.display !== "none" &&
   style.visibility !== "hidden" &&
   Number.parseFloat(style.opacity) !== 0 &&
+  !clippedAway(style) &&
+  // What the element's own style can't tell: `content-visibility: hidden` on a closed
+  // `<details>`' content, or a hiding rule of a layer the walk's own checks don't read.
+  (el.checkVisibility?.({
+    contentVisibilityAuto: true,
+    opacityProperty: true,
+    visibilityProperty: true,
+  }) ??
+    true) &&
   (!isSizeless(rect) ||
     (!clipsOverflow(style) && childElements(el).length > 0));
 
@@ -667,6 +712,14 @@ export const captureElement = async (
   const behind = nearestColor(ancestorBackgrounds(el));
   const root = behind === null ? layer : onBackground(layer, behind);
   root.name = layerName(el);
+  // A page's root stands as tall as its content and its viewport, even where its own box
+  // doesn't (a page laid out in fixed containers reports a 0-height <html>).
+  if (el === el.ownerDocument.documentElement) {
+    const view = el.ownerDocument.defaultView;
+    const scroller = el.ownerDocument.scrollingElement ?? el;
+    root.w = Math.max(root.w, scroller.scrollWidth, view?.innerWidth ?? 0);
+    root.h = Math.max(root.h, scroller.scrollHeight, view?.innerHeight ?? 0);
+  }
   markFlow(root, null);
   return { root, images: walker.images, warnings: walker.warnings };
 };

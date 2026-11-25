@@ -1,13 +1,25 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import {
+  clippedToNothing,
   composeText,
   lineNumberer,
+  showsNothing,
   styleRuns,
   transformOwned,
 } from "@/src/capture/inline";
-import type { ComposeItem } from "@/src/capture/inline";
+import type { ClipBoxStyle, ComposeItem } from "@/src/capture/inline";
 import type { CharacterStyle } from "@/src/capture/model";
+
+/** A computed style that clips in `overflow` and has no borders, for the tests below. */
+const clipStyle = (overflow: string): ClipBoxStyle => ({
+  overflowX: overflow,
+  overflowY: overflow,
+  borderTopWidth: "0px",
+  borderRightWidth: "0px",
+  borderBottomWidth: "0px",
+  borderLeftWidth: "0px",
+});
 
 /** A piece whose visible characters all sit on `line`. */
 const onLine = (text: string, line: number): ComposeItem => ({
@@ -162,5 +174,98 @@ describe(lineNumberer, () => {
 
     // THEN all three are on line 0
     expect(lines).toStrictEqual([0, 0, 0]);
+  });
+});
+
+describe(showsNothing, () => {
+  it("sees a run clipped to a sliver as showing nothing", () => {
+    // GIVEN the box a screen-reader-only run reports: full width in a 1px box
+    const hidden = showsNothing({ width: 45.9, height: 1, right: 0 }, 0);
+
+    // THEN the page shows no text and neither should the paste
+    expect(hidden).toBeTruthy();
+  });
+
+  it("sees a run drawn wholly left of the page as showing nothing", () => {
+    // GIVEN the box of text a hanging indent drew at −9999px
+    const hidden = showsNothing({ width: 117, height: 20, right: -9882 }, 0);
+
+    expect(hidden).toBeTruthy();
+  });
+
+  it("keeps a run off the viewport's left only while the page is scrolled that far", () => {
+    // GIVEN the same box, with the page scrolled 500px right of its start
+    const hidden = showsNothing({ width: 117, height: 20, right: -9882 }, 500);
+
+    // THEN the run is still left of the page's own canvas
+    expect(hidden).toBeTruthy();
+  });
+
+  it("keeps a run that reaches back onto the page", () => {
+    // GIVEN a box whose right edge is at −1px, with the page scrolled 50px right
+    const hidden = showsNothing({ width: 40, height: 20, right: -1 }, 50);
+
+    // THEN 49px of it are on the page's canvas
+    expect(hidden).toBeFalsy();
+  });
+
+  it("keeps a run the element shows in full", () => {
+    // GIVEN the box of text the page draws
+    const hidden = showsNothing({ width: 72.2, height: 19.5, right: 340 }, 0);
+
+    expect(hidden).toBeFalsy();
+  });
+});
+
+describe(clippedToNothing, () => {
+  it("sees text hidden by a 1px box that keeps its overflow", () => {
+    // GIVEN full rectangles for "Skip to content" in an element 1px tall with `overflow: hidden`
+    const hidden = clippedToNothing(
+      clipStyle("hidden"),
+      { left: 0, top: 16, right: 1, bottom: 17 },
+      { left: 0, top: 16, right: 97, bottom: 34 }
+    );
+
+    // THEN only a 1px strip of the text can show: the page shows none of it
+    expect(hidden).toBeTruthy();
+  });
+
+  it("keeps text an overflowing box shows in full", () => {
+    // GIVEN the same rectangles, with the overflow visible
+    const hidden = clippedToNothing(
+      clipStyle("visible"),
+      { left: 0, top: 16, right: 1, bottom: 17 },
+      { left: 0, top: 16, right: 97, bottom: 34 }
+    );
+
+    expect(hidden).toBeFalsy();
+  });
+
+  it("keeps text the box clips only past a legible part", () => {
+    // GIVEN a banner box that cuts a 40px line in half: 20px of it show
+    const hidden = clippedToNothing(
+      clipStyle("hidden"),
+      { left: 0, top: 0, right: 200, bottom: 20 },
+      { left: 0, top: 0, right: 200, bottom: 40 }
+    );
+
+    expect(hidden).toBeFalsy();
+  });
+
+  it("keeps the box's own border out of the part that shows", () => {
+    // GIVEN a 2px box that is all border: the padding box, all the clipping shows, is empty
+    const hidden = clippedToNothing(
+      {
+        ...clipStyle("hidden"),
+        borderTopWidth: "1px",
+        borderRightWidth: "1px",
+        borderBottomWidth: "1px",
+        borderLeftWidth: "1px",
+      },
+      { left: 0, top: 0, right: 2, bottom: 2 },
+      { left: 0, top: 0, right: 60, bottom: 20 }
+    );
+
+    expect(hidden).toBeTruthy();
   });
 });
