@@ -86,12 +86,13 @@ export const inlineItems = (
       if (isText(child)) {
         items.push({ node: child, style: parentStyle });
       } else if (isElement(child)) {
-        if (child.tagName === "BR") {
-          items.push("break");
+        const childStyle = styleOf(child);
+        // Hidden `<br>`s too: pages keep breaks for other widths and hide them at this one.
+        if (childStyle.display === "none") {
           continue;
         }
-        const childStyle = styleOf(child);
-        if (childStyle.display === "none") {
+        if (child.tagName === "BR") {
+          items.push("break");
           continue;
         }
         if (!isPlainInline(child, childStyle) || !visit(child, childStyle)) {

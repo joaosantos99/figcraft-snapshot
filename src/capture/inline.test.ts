@@ -1,8 +1,10 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 
 import {
   clippedToNothing,
   composeText,
+  inlineItems,
   lineNumberer,
   showsNothing,
   styleRuns,
@@ -267,5 +269,20 @@ describe(clippedToNothing, () => {
     );
 
     expect(hidden).toBeTruthy();
+  });
+});
+
+describe(inlineItems, () => {
+  it("leaves out line breaks the page hides at its width", () => {
+    // GIVEN a paragraph with one shown and one hidden <br>
+    const el = document.createElement("p");
+    el.innerHTML = `One<br>two<br style="display: none"> three`;
+    document.body.append(el);
+
+    // WHEN reading its inline items
+    const items = inlineItems(el, getComputedStyle(el));
+
+    // THEN only the shown <br> breaks the line
+    expect(items?.filter((item) => item === "break")).toHaveLength(1);
   });
 });
