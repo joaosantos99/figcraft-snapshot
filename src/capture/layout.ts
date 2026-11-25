@@ -59,6 +59,7 @@ const px = (value: string) => Number.parseFloat(value) || 0;
 
 const trackSizes = (value: string) =>
   value
+    .replaceAll(/\[[^\]]*\]/gu, " ")
     .trim()
     .split(/\s+/u)
     .filter((track) => track !== "")

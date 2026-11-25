@@ -109,6 +109,22 @@ describe(layoutOf, () => {
     });
   });
 
+  it("leaves a grid's line names out of its tracks", () => {
+    // GIVEN a grid whose computed tracks carry named lines, one of them with two names
+    const css = style({
+      display: "grid",
+      gridTemplateColumns:
+        "[full-start] 16px [content-start] 960px [content-end] 16px [full-end]",
+      gridTemplateRows: "[top a] 40px [bottom]",
+    });
+
+    // WHEN reading its layout
+    const layout = layoutOf(css);
+
+    // THEN only the sizes become tracks
+    expect(layout).toMatchObject({ cols: [16, 960, 16], rows: [40] });
+  });
+
   it("has no layout for block elements", () => {
     // GIVEN a block
     const css = style({});
