@@ -36,8 +36,11 @@ export const isIframe = (el: Element): el is HTMLIFrameElement =>
   isHtmlElement(el) && el.tagName === "IFRAME";
 
 /** The computed style of `el`, from its own window. */
-export const styleOf = (el: Element): CSSStyleDeclaration =>
-  (el.ownerDocument.defaultView ?? window).getComputedStyle(el);
+export const styleOf = (
+  el: Element,
+  pseudo?: "::before" | "::after" | "::marker"
+): CSSStyleDeclaration =>
+  (el.ownerDocument.defaultView ?? window).getComputedStyle(el, pseudo);
 
 const isSlot = (el: Element): el is HTMLSlotElement =>
   isHtmlElement(el) && el.tagName === "SLOT";

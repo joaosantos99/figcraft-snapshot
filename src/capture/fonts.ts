@@ -91,6 +91,34 @@ const BASELINES = ["monospace", "serif"] as const;
 const contexts = new WeakMap<Document, CanvasRenderingContext2D | null>();
 const found = new WeakMap<Document, Map<string, boolean>>();
 
+/** A canvas context to measure text with, one per document so its web fonts apply. */
+const contextOf = (doc: Document): CanvasRenderingContext2D | null => {
+  if (!contexts.has(doc)) {
+    contexts.set(doc, doc.createElement("canvas").getContext("2d"));
+  }
+  return contexts.get(doc) ?? null;
+};
+
+/** The parts of a computed style that pick the font text is drawn in. */
+export type FontStyle = Pick<
+  CSSStyleDeclaration,
+  "fontStyle" | "fontWeight" | "fontSize" | "fontFamily"
+>;
+
+/** How wide `text` is in `style`'s font, as `doc` draws it; `null` without a canvas. */
+export const textWidth = (
+  text: string,
+  style: FontStyle,
+  doc: Document = document
+): number | null => {
+  const context = contextOf(doc);
+  if (!context) {
+    return null;
+  }
+  context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  return context.measureText(text).width;
+};
+
 /**
  * Whether `doc` has `family`, installed or loaded as a web font: text in it measures differently
  * from the generic fallbacks it would otherwise get. Each document has its own web fonts, so a
@@ -106,10 +134,7 @@ export const isFontAvailable = (
   if (cached !== undefined) {
     return cached;
   }
-  if (!contexts.has(doc)) {
-    contexts.set(doc, doc.createElement("canvas").getContext("2d"));
-  }
-  const context = contexts.get(doc);
+  const context = contextOf(doc);
   if (!context) {
     return true;
   }

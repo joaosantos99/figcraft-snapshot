@@ -20,6 +20,7 @@ import {
   isText,
   styleOf,
 } from "@/src/capture/dom";
+import { textWidth } from "@/src/capture/fonts";
 import {
   backgroundUrl,
   gradientPaint,
@@ -35,6 +36,7 @@ import {
 } from "@/src/capture/images";
 import { inlineItems, inlineRun } from "@/src/capture/inline";
 import { layoutOf, markFlow, paddingOf } from "@/src/capture/layout";
+import { listOrdinal, markerText } from "@/src/capture/marker";
 import { snapNode } from "@/src/capture/model";
 import type {
   Layout,
@@ -43,6 +45,7 @@ import type {
   SnapNode,
   Stroke,
 } from "@/src/capture/model";
+import { pseudoBox } from "@/src/capture/pseudo";
 import { revealPage, scrolledTo } from "@/src/capture/reveal";
 import {
   isStackingContext,
@@ -145,6 +148,129 @@ const strokeOf = (style: CSSStyleDeclaration): Stroke | null =>
       color: cssColor(color),
     }))
   );
+
+/**
+ * The layer for a painted `::before` or `::after` box whose place CSS alone gives (absolutely
+ * positioned in its host), like a carousel's dots; `null` for any other.
+ */
+const pseudoLayer = (
+  el: Element,
+  host: CSSStyleDeclaration,
+  rect: DOMRect,
+  which: "::before" | "::after"
+): SnapNode | null => {
+  const style = styleOf(el, which);
+  const box = pseudoBox(style, {
+    w: rect.width,
+    h: rect.height,
+    borderTop: px(host.borderTopWidth),
+    borderRight: px(host.borderRightWidth),
+    borderBottom: px(host.borderBottomWidth),
+    borderLeft: px(host.borderLeftWidth),
+  });
+  if (
+    box === null ||
+    style.visibility === "hidden" ||
+    isCollapsed(style.transform)
+  ) {
+    return null;
+  }
+  const fills: Paint[] = [];
+  const background = cssColor(style.backgroundColor);
+  if (background) {
+    fills.push({
+      type: "SOLID",
+      color: { ...background, a: 1 },
+      opacity: background.a,
+    });
+  }
+  const gradient = gradientPaint(style.backgroundImage, cssColor, box.w, box.h);
+  if (gradient) {
+    fills.push(gradient);
+  }
+  const stroke = strokeOf(style);
+  const opacity = Number.parseFloat(style.opacity);
+  if ((fills.length === 0 && stroke === null) || opacity === 0) {
+    return null;
+  }
+  return snapNode({
+    kind: "ROUNDED_RECTANGLE",
+    name: which,
+    ...box,
+    opacity: Number.isFinite(opacity) ? opacity : 1,
+    radius: radiusOf(style, box.w),
+    fills,
+    stroke,
+    positioned: true,
+    paintOrder: ownPaintOrder(style, false),
+  });
+};
+
+/**
+ * A list item's marker (`1.`, `•`) as a text layer where the browser draws it outside the item:
+ * ending where the item's first line starts. `null` without one, or for an image or inside marker.
+ */
+const markerLayer = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  doc: Document
+): SnapNode | null => {
+  if (
+    style.display !== "list-item" ||
+    style.listStylePosition !== "outside" ||
+    style.listStyleImage !== "none"
+  ) {
+    return null;
+  }
+  const text = markerText(style.listStyleType, listOrdinal(el));
+  const marker = styleOf(el, "::marker");
+  if (text === null || marker.content === "none") {
+    return null;
+  }
+  const chars = text.trimEnd();
+  const size = Number.parseFloat(marker.fontSize) || 16;
+  const lineHeight = px(marker.lineHeight) || size * 1.2;
+  const run = {
+    chars,
+    box: {
+      x:
+        px(style.borderLeftWidth) +
+        px(style.paddingLeft) -
+        (textWidth(text, marker, doc) ?? size * text.length * 0.5),
+      y: px(style.borderTopWidth) + px(style.paddingTop),
+      w: textWidth(chars, marker, doc) ?? size * chars.length * 0.5,
+      h: lineHeight,
+    },
+    wraps: false,
+    characterStyleIds: [],
+    characterStyles: [],
+  };
+  const layer = textLayer(run, marker, doc);
+  if (layer) {
+    layer.name = "::marker";
+    layer.positioned = true;
+  }
+  return layer;
+};
+
+/**
+ * The layers CSS generates around an element's content: its list marker and `::before` under it,
+ * its `::after` over it. Only a positioned element holds absolutely positioned pseudo-elements.
+ */
+const generatedLayers = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): { under: SnapNode[]; over: SnapNode[] } => {
+  const positioned = style.position !== "static";
+  const marker = markerLayer(el, style, el.ownerDocument);
+  const before = positioned ? pseudoLayer(el, style, rect, "::before") : null;
+  const after = positioned ? pseudoLayer(el, style, rect, "::after") : null;
+  return {
+    under: [marker, before].filter((layer) => layer !== null),
+    over: after ? [after] : [],
+  };
+};
 
 /**
  * The page's background when its root element has none: `<body>`'s, which the browser paints
@@ -577,10 +703,13 @@ class Walker {
     // runs, so FigCraft lays it out as one block of text.
     const inline = control === null ? inlineItems(el, style) : null;
     const layout = layoutOf(style);
+    const generated = generatedLayers(el, style, rect);
     const kind = kindOf({
       isRoot: depth === 0,
       hasElementChildren:
-        isIframe(el) || (inline === null && childElements(el).length > 0),
+        isIframe(el) ||
+        generated.under.length + generated.over.length > 0 ||
+        (inline === null && childElements(el).length > 0),
       hasPaint: fills.length > 0 || stroke !== null,
       hasLayout: layout !== null,
       hasText: inline !== null || textNodes.length > 0 || control !== null,
@@ -620,6 +749,8 @@ class Walker {
         node.children.push(text);
       }
     }
+
+    node.children = [...generated.under, ...node.children, ...generated.over];
 
     if (kind === "TEXT") {
       return textElementLayer(node);
