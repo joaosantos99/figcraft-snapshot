@@ -94,6 +94,49 @@ describe(parsePath, () => {
     expect(last.to[1]).toBeCloseTo(10);
   });
 
+  it("bends a quarter arc around its own centre", () => {
+    // GIVEN a quarter circle of radius 10 around the origin, from (10 0) to (0 10)
+    // WHEN it is parsed
+    const subs = parsePath("M10 0A10 10 0 0 1 0 10");
+    // THEN one cubic spans it with the controls of a circle's quarter
+    const sub = firstOf(subs);
+    expect(sub.cubics).toHaveLength(1);
+    const cubic = item(sub.cubics, 0);
+    const kappa = 10 * (4 / 3) * Math.tan(Math.PI / 8);
+    const rounded = [cubic.c1, cubic.c2, cubic.to].map((p) =>
+      p.map((v) => Math.round(v * 1000) / 1000)
+    );
+    const k = Math.round(kappa * 1000) / 1000;
+    expect(rounded).toStrictEqual([
+      [10, k],
+      [k, 10],
+      [0, 10],
+    ]);
+  });
+
+  it("reads arc flags that run into the numbers after them", () => {
+    // GIVEN lucide's book-open arc, its flags and endpoint written as `0022 17`
+    // WHEN it is parsed
+    const subs = parsePath("M20 19A2 2 0 0022 17V5");
+    // THEN the arc ends at (22 17) and the vertical line after it is kept
+    const sub = firstOf(subs);
+    const last = item(sub.cubics, -1);
+    expect(last.to).toStrictEqual([22, 5]);
+    const arcEnd = item(sub.cubics, -2);
+    expect(arcEnd.to[0]).toBeCloseTo(22);
+    expect(arcEnd.to[1]).toBeCloseTo(17);
+  });
+
+  it("reads a set flag joined to a decimal", () => {
+    // GIVEN a sweeping arc whose flags and endpoint are written `011.5 0`
+    // WHEN it is parsed
+    const subs = parsePath("M0 0a1 1 0 011.5 0");
+    // THEN the arc ends 1.5 to the right
+    const last = item(firstOf(subs).cubics, -1);
+    expect(last.to[0]).toBeCloseTo(1.5);
+    expect(last.to[1]).toBeCloseTo(0);
+  });
+
   it("gives up on malformed data so the caller rasterizes", () => {
     // GIVEN a path missing the numbers its command needs
     // WHEN it is parsed

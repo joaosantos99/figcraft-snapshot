@@ -110,6 +110,21 @@ export const parsePath = (d: string): Subpath[] | null => {
     i += 1;
     return Number.parseFloat(token);
   };
+  // An arc's flags are one character each and may run into what follows (`a2 2 0 0122 17`
+  // is flags 0 and 1, then 22 17), so a flag takes the token's first character only.
+  const readFlag = (): boolean => {
+    const token = tokens[i];
+    const flag = token?.[0];
+    if (token === undefined || (flag !== "0" && flag !== "1")) {
+      throw new PathError("missing flag");
+    }
+    if (token.length === 1) {
+      i += 1;
+    } else {
+      tokens[i] = token.slice(1);
+    }
+    return flag === "1";
+  };
   const point = (relative: boolean): Point => {
     const x = readNumber();
     const y = readNumber();
@@ -207,16 +222,20 @@ export const parsePath = (d: string): Subpath[] | null => {
       denominator === 0
         ? 0
         : sign * Math.sqrt(Math.max((rx * rx * ry * ry) / denominator - 1, 0));
-    const centreX =
-      (cos * factor * rx * y1) / ry -
-      (sin * -factor * ry * x1) / rx +
-      (from[0] + to[0]) / 2;
-    const centreY =
-      (sin * factor * rx * y1) / ry +
-      (cos * -factor * ry * x1) / rx +
-      (from[1] + to[1]) / 2;
-    let theta = angleBetween(1, 0, x1 / rx, y1 / ry);
-    let delta = angleBetween(x1 / rx, y1 / ry, -x1 / rx, -y1 / ry);
+    // The centre in the rotated frame, then in user space.
+    const cx1 = (factor * rx * y1) / ry;
+    const cy1 = (-factor * ry * x1) / rx;
+    const centreX = cos * cx1 - sin * cy1 + (from[0] + to[0]) / 2;
+    const centreY = sin * cx1 + cos * cy1 + (from[1] + to[1]) / 2;
+    const startX = (x1 - cx1) / rx;
+    const startY = (y1 - cy1) / ry;
+    let theta = angleBetween(1, 0, startX, startY);
+    let delta = angleBetween(
+      startX,
+      startY,
+      (-x1 - cx1) / rx,
+      (-y1 - cy1) / ry
+    );
     if (!sweep && delta > 0) {
       delta -= 2 * Math.PI;
     }
@@ -243,8 +262,8 @@ export const parsePath = (d: string): Subpath[] | null => {
           centreY + sin * (fromX + d1x) + cos * (fromY + d1y),
         ],
         c2: [
-          centreX + cos * (toX + d2x) - sin * (toY + d2y),
-          centreY + sin * (toX + d2x) + cos * (toY + d2y),
+          centreX + cos * (toX - d2x) - sin * (toY - d2y),
+          centreY + sin * (toX - d2x) + cos * (toY - d2y),
         ],
         to: [centreX + cos * toX - sin * toY, centreY + sin * toX + cos * toY],
       });
@@ -327,8 +346,8 @@ export const parsePath = (d: string): Subpath[] | null => {
           const rx = readNumber();
           const ry = readNumber();
           const rotation = readNumber();
-          const largeArc = readNumber() !== 0;
-          const sweep = readNumber() !== 0;
+          const largeArc = readFlag();
+          const sweep = readFlag();
           const to = point(relative);
           for (const piece of arc(at, to, rx, ry, rotation, largeArc, sweep)) {
             cubic(piece.c1, piece.c2, piece.to);
