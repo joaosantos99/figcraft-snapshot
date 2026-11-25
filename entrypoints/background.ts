@@ -13,17 +13,13 @@ const inject = (
     catch: (cause) => cause,
   });
 
-/** Whether the user allowed reading other sites' iframes. */
-const canReadFrames = async (): Promise<boolean> =>
-  await browser.permissions.contains(ALL_SITES);
+const canReadFrames = async () => await browser.permissions.contains(ALL_SITES);
 
-/** The script that answers for its page in every iframe of `tabId` the extension may read. */
 const injectFrameScripts = (tabId: number) =>
   inject({ tabId, allFrames: true }, "/content-scripts/frame.js").pipe(
     Effect.ignore
   );
 
-// Scripting fails on pages extensions can't touch (chrome://, the web store): nothing to pick there.
 const injectPicker = (tabId: number | undefined) =>
   tabId === undefined
     ? Effect.void
@@ -41,54 +37,58 @@ const injectPicker = (tabId: number | undefined) =>
         Effect.ignore
       );
 
-/** Hand a frame's answer to the frame of the same tab that asked: its script takes only its ids. */
 const forward = async (
   message: Extract<FrameMessage, { readonly to: number }>,
   tabId: number | undefined
 ) => {
   if (tabId !== undefined) {
-    // The frame answers nothing back; a closed port isn't an error here.
     await browser.tabs
       .sendMessage(tabId, message, { frameId: message.to })
       .catch(() => null);
   }
 };
 
-/** Whether other sites' iframes can be read, with the script put in any added since, for the top page. */
 const readFrames = async (
   tabId: number | undefined,
   frameId: number | undefined
-): Promise<boolean> => {
+) => {
   const allowed = await canReadFrames();
-  // From the top page only: frames reading their own iframes would inject over and over.
+
   if (allowed && tabId !== undefined && frameId === 0) {
     await Effect.runPromise(injectFrameScripts(tabId));
   }
+
   return allowed;
 };
 
 const onFrameMessage = async (
   message: FrameMessage,
   sender: Browser.runtime.MessageSender
-): Promise<boolean | number | null> => {
+) => {
   const tabId = sender.tab?.id;
+
   switch (message.type) {
     case "can-read-frames": {
       return await canReadFrames();
     }
+
     case "read-frames": {
       return await readFrames(tabId, sender.frameId);
     }
+
     case "own-frame-id": {
       return sender.frameId ?? null;
     }
+
     case "frame-started":
     case "frame-page":
     case "frame-picked":
     case "frame-pick-ended": {
       await forward(message, tabId);
+
       return null;
     }
+
     case "allow-frames": {
       if (tabId !== undefined && (await canReadFrames())) {
         await Effect.runPromise(injectFrameScripts(tabId));
@@ -97,17 +97,31 @@ const onFrameMessage = async (
           .sendMessage(tabId, allowed, { frameId: 0 })
           .catch(() => null);
       }
+
       return null;
     }
+
     case "frames-allowed": {
       return null;
     }
+
     default: {
       return null;
     }
   }
 };
 
+/**
+ * Injects the picker on the toolbar click or the shortcut; scripting fails on pages extensions
+ * can't touch (chrome://, the web store), which is logged: nothing to pick there. Once the user
+ * allowed it, the frame script goes in every iframe of the tab it may read, to answer for its
+ * page.
+ *
+ * Relays the frame protocol: hands a frame's answer to the frame of the same tab that asked,
+ * whose script takes only its ids (it answers nothing back, so a closed port isn't an error).
+ * Only the top page's `read-frames` injects into frames added since: frames reading their own
+ * iframes would inject over and over.
+ */
 export default defineBackground(() => {
   browser.action.onClicked.addListener((tab) => {
     Effect.runFork(injectPicker(tab.id));
@@ -117,21 +131,20 @@ export default defineBackground(() => {
       Effect.runFork(injectPicker(tab?.id));
     }
   });
-  // Answered through `sendResponse`: Chrome keeps the channel open only when the listener returns
-  // true, which the listener's `void` type doesn't know about.
-  browser.runtime.onMessage.addListener(
-    (message: unknown, sender, sendResponse: (response: unknown) => void) => {
-      if (!isFrameMessage(message)) {
-        // oxlint-disable-next-line typescript/strict-void-return
-        return false;
-      }
-      onFrameMessage(message, sender)
-        .then(sendResponse)
-        .catch(() => {
-          sendResponse(null);
-        });
+  // WARNING: return true, or Chrome closes the channel before `sendResponse` answers.
+  browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (!isFrameMessage(message)) {
       // oxlint-disable-next-line typescript/strict-void-return
-      return true;
+      return false;
     }
-  );
+
+    onFrameMessage(message, sender)
+      .then(sendResponse)
+      .catch(() => {
+        sendResponse(null);
+      });
+
+    // oxlint-disable-next-line typescript/strict-void-return
+    return true;
+  });
 });

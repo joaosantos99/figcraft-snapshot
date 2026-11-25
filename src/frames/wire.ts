@@ -10,22 +10,42 @@ export interface WirePage {
   readonly warnings: readonly string[];
 }
 
-export const toWire = (page: FramePage): WirePage => ({
-  root: page.root,
-  content: page.content,
-  images: page.images.map(({ hex, bytes }) => ({
-    hex,
-    base64: toBase64(bytes),
-  })),
-  warnings: page.warnings,
-});
+/**
+ * Prepares a frame's page for an extension message, which goes through JSON.
+ *
+ * @param page - The page a frame captured.
+ * @returns The page with its image bytes as base64.
+ */
+export const toWire = (page: FramePage) => {
+  const wire: WirePage = {
+    root: page.root,
+    content: page.content,
+    images: page.images.map(({ hex, bytes }) => ({
+      hex,
+      base64: toBase64(bytes),
+    })),
+    warnings: page.warnings,
+  };
 
-export const fromWire = (wire: WirePage): FramePage => ({
-  root: wire.root,
-  content: wire.content,
-  images: wire.images.map(({ hex, base64 }) => ({
-    hex,
-    bytes: Uint8Array.from(atob(base64), (char) => char.codePointAt(0) ?? 0),
-  })),
-  warnings: wire.warnings,
-});
+  return wire;
+};
+
+/**
+ * Turns a page received in an extension message back into the page its frame captured.
+ *
+ * @param wire - The page as the message carried it.
+ * @returns The page with its image bytes decoded.
+ */
+export const fromWire = (wire: WirePage) => {
+  const page: FramePage = {
+    root: wire.root,
+    content: wire.content,
+    images: wire.images.map(({ hex, base64 }) => ({
+      hex,
+      bytes: Uint8Array.from(atob(base64), (char) => char.codePointAt(0) ?? 0),
+    })),
+    warnings: wire.warnings,
+  };
+
+  return page;
+};
