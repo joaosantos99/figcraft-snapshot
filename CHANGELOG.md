@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.1](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.3.0...v0.3.1) (2026-11-25)
+
+
+### Bug Fixes
+
+* keep a text-only element's opacity, positioning, paint order and clip ([a9f8b91](https://github.com/joaosantos99/figcraft-snapshot/commit/a9f8b91569813c7ced9b1683bd4b10c491b60c67))
+* keep the whitespace of preformatted text ([ee1bb9b](https://github.com/joaosantos99/figcraft-snapshot/commit/ee1bb9bbd961165734639e0e0077b8354251d4b3))
+* leave named grid lines out of the grid's tracks ([f93385a](https://github.com/joaosantos99/figcraft-snapshot/commit/f93385adf6fbdbc3ca6a3622efa189012123a3f3))
+* let Esc cancel the picker while it picks inside an iframe ([ab09704](https://github.com/joaosantos99/figcraft-snapshot/commit/ab09704cbe4588f72e882ba6ec6af0a9ed18c84e))
+* lift fixed elements out of their ancestors' clips to where they paint ([3fd64fe](https://github.com/joaosantos99/figcraft-snapshot/commit/3fd64fe588eb631a029bd6194ca84c778bedc2dd))
+* map svg gradients through the bounding box after their gradientTransform ([bd75e4d](https://github.com/joaosantos99/figcraft-snapshot/commit/bd75e4d6fecf17451e4c0b12d9b0d0cf11d414c2))
+* shift svg content by the viewBox origin ([e6f64f6](https://github.com/joaosantos99/figcraft-snapshot/commit/e6f64f6c5afdcf9de5837f3bfd136d99fbe3632d))
+* time an iframe pick from the pick and end it when the frame fails first ([cc5be4d](https://github.com/joaosantos99/figcraft-snapshot/commit/cc5be4dc254fb5966e9301b0351cd6c3b12169e6))
+
 ## [0.3.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.2.0...v0.3.0) (2026-11-25)
 
 
