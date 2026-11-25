@@ -60,6 +60,20 @@ const oneVector = (nodes: readonly SnapNode[] | null) => {
   return item(found, 0);
 };
 
+// The paint transform of the layer's first fill, rounded, failing the test unless it is a `type` gradient.
+const gradientTransform = (
+  node: SnapNode,
+  type: "GRADIENT_LINEAR" | "GRADIENT_RADIAL"
+) => {
+  const [fill] = node.fills;
+
+  if (fill?.type !== type) {
+    throw new Error(`expected a ${type} fill`);
+  }
+
+  return fill.transform.map((value) => Math.round(value * 1e6) / 1e6 + 0);
+};
+
 describe(trySvgVectorNodes, () => {
   it("turns a filled path into a vector layer with its colour and a filled region", () => {
     // GIVEN a path filled red
@@ -223,6 +237,34 @@ describe(trySvgVectorNodes, () => {
       type: "GRADIENT_LINEAR",
       stops: [expect.anything(), expect.anything()],
     });
+  });
+
+  it("maps a default radial gradient onto the shape's own box", () => {
+    // GIVEN a square filled by a radial gradient with every default
+    const el = svg(
+      `viewBox="0 0 20 20" fill="url(#g)"><defs><radialGradient id="g"><stop stop-color="rgb(255, 0, 0)"/><stop offset="1" stop-color="rgb(0, 0, 255)"/></radialGradient></defs><rect x="0" y="0" width="10" height="10"/></svg>`
+    );
+
+    // WHEN the svg becomes vector layers
+    const nodes = trySvgVectorNodes(el, BOX);
+    // THEN the gradient is centred in the square and reaches its edges
+    expect(
+      gradientTransform(oneVector(nodes), "GRADIENT_RADIAL")
+    ).toStrictEqual([1, 0, 0, 1, 0, 0]);
+  });
+
+  it("applies a gradientTransform in the shape's bounding box units", () => {
+    // GIVEN a linear gradient moved half a box to the right on a square away from the origin
+    const el = svg(
+      `viewBox="0 0 20 20" fill="url(#g)"><defs><linearGradient id="g" gradientTransform="translate(0.5 0)"><stop stop-color="rgb(255, 0, 0)"/><stop offset="1" stop-color="rgb(0, 0, 255)"/></linearGradient></defs><rect x="10" y="10" width="10" height="10"/></svg>`
+    );
+
+    // WHEN the svg becomes vector layers
+    const nodes = trySvgVectorNodes(el, BOX);
+    // THEN the gradient starts half way across the square
+    expect(
+      gradientTransform(oneVector(nodes), "GRADIENT_LINEAR")
+    ).toStrictEqual([1, 0, 0, 0.5, -0.5, 0.5]);
   });
 
   it("carries a shape's own transform attribute with the viewport's", () => {

@@ -300,16 +300,16 @@ const gradientPaint = (
     return Number.isFinite(value) ? value : fallback;
   };
 
-  const toBox = (p: Point) =>
-    applyAffine(
+  const toBox = (p: Point) => {
+    const [x, y] = applyAffine(gradientTransform, p);
+
+    return applyAffine(
       m,
-      applyAffine(
-        gradientTransform,
-        userSpace
-          ? p
-          : [userBox.x + p[0] * userBox.w, userBox.y + p[1] * userBox.h]
-      )
+      userSpace
+        ? [x, y]
+        : [userBox.x + x * userBox.w, userBox.y + y * userBox.h]
     );
+  };
 
   const unit = (p: Point) =>
     [
@@ -346,17 +346,9 @@ const gradientPaint = (
     return null;
   }
 
-  const centreUser: Point = userSpace
-    ? [cx, cy]
-    : [userBox.x + cx * userBox.w, userBox.y + cy * userBox.h];
-
-  const radiusUser = userSpace
-    ? radius
-    : radius * Math.sqrt((userBox.w * userBox.w + userBox.h * userBox.h) / 2);
-
-  const centre = unit(toBox(centreUser));
-  const across = unit(toBox([centreUser[0] + radiusUser, centreUser[1]]));
-  const below = unit(toBox([centreUser[0], centreUser[1] + radiusUser]));
+  const centre = unit(toBox([cx, cy]));
+  const across = unit(toBox([cx + radius, cy]));
+  const below = unit(toBox([cx, cy + radius]));
 
   return {
     type: "GRADIENT_RADIAL",
