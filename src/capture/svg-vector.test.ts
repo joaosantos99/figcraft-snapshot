@@ -94,6 +94,36 @@ describe(trySvgVectorNodes, () => {
     expect(vector.h).toBeCloseTo(2);
   });
 
+  it("shifts the content by the viewBox's origin", () => {
+    // GIVEN a viewBox starting at 5,5 across a box of 20, and a path at its corner
+    const el = svg(
+      `viewBox="5 5 10 10" fill="rgb(0, 0, 0)"><path d="M5 5L15 5L15 15Z"/></svg>`
+    );
+
+    // WHEN the svg becomes vector layers
+    const nodes = trySvgVectorNodes(el, BOX);
+    // THEN the path starts at the box's corner and fills it
+    const vector = oneVector(nodes);
+    expect(vector.x).toBeCloseTo(0);
+    expect(vector.y).toBeCloseTo(0);
+    expect(vector.w).toBeCloseTo(20);
+  });
+
+  it("shifts the content by a negative viewBox origin with preserveAspectRatio none", () => {
+    // GIVEN an icon-style viewBox above the origin, stretched without keeping its ratio
+    const el = svg(
+      `viewBox="0 -10 10 10" preserveAspectRatio="none" fill="rgb(0, 0, 0)"><path d="M0 -10L10 -10L10 0Z"/></svg>`
+    );
+
+    // WHEN the svg becomes vector layers
+    const nodes = trySvgVectorNodes(el, BOX);
+    // THEN the path lands inside the box, not above it
+    const vector = oneVector(nodes);
+    expect(vector.x).toBeCloseTo(0);
+    expect(vector.y).toBeCloseTo(0);
+    expect(vector.h).toBeCloseTo(20);
+  });
+
   it("carries a group's transform and opacity into the shapes under it", () => {
     // GIVEN a group translated and half-opaque around a filled path
     const el = svg(

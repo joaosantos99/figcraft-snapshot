@@ -121,7 +121,10 @@ const viewportMap = (
   }
 
   if (slice === null) {
-    return [w / viewBox.w, 0, 0, h / viewBox.h, 0, 0] satisfies Affine;
+    const sx = w / viewBox.w;
+    const sy = h / viewBox.h;
+
+    return [sx, 0, 0, sy, -viewBox.x * sx, -viewBox.y * sy] satisfies Affine;
   }
 
   const scale = slice
@@ -133,8 +136,8 @@ const viewportMap = (
     0,
     0,
     scale,
-    (w - viewBox.w * scale) * alignX,
-    (h - viewBox.h * scale) * alignY,
+    (w - viewBox.w * scale) * alignX - viewBox.x * scale,
+    (h - viewBox.h * scale) * alignY - viewBox.y * scale,
   ] satisfies Affine;
 };
 
