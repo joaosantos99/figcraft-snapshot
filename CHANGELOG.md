@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.3.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.2.0...v0.3.0) (2026-11-25)
+
+
+### Features
+
+* capture list markers and positioned pseudo-element boxes ([89d87f3](https://github.com/joaosantos99/figcraft-snapshot/commit/89d87f33d0bdc473996a0410803fb8cfdb19bb6b))
+* capture svgs as editable vector layers ([941f65e](https://github.com/joaosantos99/figcraft-snapshot/commit/941f65e9fb6fb5ede0dde062b7e01bfc199b22c5))
+* give vector layers an editable vector network ([4246e94](https://github.com/joaosantos99/figcraft-snapshot/commit/4246e9415010091be9942fdefdde33baea332875))
+* read svg shapes as subpaths of cubic segments ([7df16cf](https://github.com/joaosantos99/figcraft-snapshot/commit/7df16cfaa336f22d4328e49e0e24677f15d990c8))
+
+
+### Bug Fixes
+
+* bend svg arcs around their true centre and read flags joined to numbers ([e79a054](https://github.com/joaosantos99/figcraft-snapshot/commit/e79a054593485e91e93f7ab71ecd335fdedf30c2))
+* clip content for every overflow but visible ([2120d99](https://github.com/joaosantos99/figcraft-snapshot/commit/2120d99aaf937aa0a1796255052ac68e319e8e37))
+* drop text the page keeps invisible ([6ea24d7](https://github.com/joaosantos99/figcraft-snapshot/commit/6ea24d7fad0376008a68329324b42aff875eb714))
+* keep children that reach past their frame's ends where the page put them ([00eedb7](https://github.com/joaosantos99/figcraft-snapshot/commit/00eedb7e6f1825352fed53a2b61c42af6c045d84))
+* keep text from wrapping again in FigCraft's wider fonts ([d09e7a4](https://github.com/joaosantos99/figcraft-snapshot/commit/d09e7a4ecde4ba0c449e6aabf06e62155b6c0304))
+* leave out elements a transform squashes to nothing ([cba6329](https://github.com/joaosantos99/figcraft-snapshot/commit/cba63297b563529f5f1c3775b0b6d4224d535435))
+* leave out line breaks the page hides ([a10508a](https://github.com/joaosantos99/figcraft-snapshot/commit/a10508abbdc78fc23a07dde7e9f4657bd89183f4))
+* measure auto layout padding before holding children ([09eb025](https://github.com/joaosantos99/figcraft-snapshot/commit/09eb0251bde64d6bf4991e0788df0465a4961d92))
+* paint positioned layers in z-index order ([288fc29](https://github.com/joaosantos99/figcraft-snapshot/commit/288fc290914b725e33d0c9fcd399a72b62ed62f0))
+* rasterize svgs whose path data can't be parsed ([3b05a42](https://github.com/joaosantos99/figcraft-snapshot/commit/3b05a423c6629f5ec9479261fa0c7980cd101376))
+* resolve subgrid tracks, and drop placeholders the page doesn't show ([68ed8bc](https://github.com/joaosantos99/figcraft-snapshot/commit/68ed8bcb213487bb99826c949949934e25962118))
+
 ## [0.2.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.1.0...v0.2.0) (2026-11-23)
 
 ### Features
