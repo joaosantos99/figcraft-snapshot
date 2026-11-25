@@ -7,7 +7,7 @@ import {
   gradientPaint,
   hasGradient,
   parseStops,
-  radialShape,
+  radialExtent,
   splitTopLevel,
 } from "@/src/capture/gradient";
 import type { ResolveColor } from "@/src/capture/gradient";
@@ -17,14 +17,14 @@ import {
   radialGradientTransform,
 } from "@/src/fig/geometry";
 
-const COLORS: Readonly<Record<string, Rgba>> = {
-  red: { r: 1, g: 0, b: 0, a: 1 },
-  lime: { r: 0, g: 1, b: 0, a: 1 },
-  blue: { r: 0, g: 0, b: 1, a: 1 },
-};
+const COLORS = new Map<string, Rgba>([
+  ["red", { r: 1, g: 0, b: 0, a: 1 }],
+  ["lime", { r: 0, g: 1, b: 0, a: 1 }],
+  ["blue", { r: 0, g: 0, b: 1, a: 1 }],
+]);
 
-/** Resolves the three names above, as the canvas would. */
-const resolve: ResolveColor = (css) => COLORS[css] ?? null;
+// Resolves the three names above, as the canvas would.
+const resolve: ResolveColor = (css) => COLORS.get(css) ?? null;
 
 describe(functionArguments, () => {
   it("returns the arguments with nested parentheses kept", () => {
@@ -112,13 +112,13 @@ describe(directionAngle, () => {
   });
 });
 
-describe(radialShape, () => {
+describe(radialExtent, () => {
   it("places a circle at its position and sizes it to the farthest corner", () => {
     // GIVEN a circle at 30% 20% of a 200×100 box
-    const shape = radialShape("circle at 30% 20%", 200, 100);
+    const extent = radialExtent("circle at 30% 20%", 200, 100);
 
     // WHEN reading its centre and radii
-    const { centre, rx, ry } = shape;
+    const { centre, rx, ry } = extent;
 
     // THEN it is centred at (60, 20) and reaches the bottom-right corner
     expect([centre, rx, ry]).toStrictEqual([
@@ -130,10 +130,10 @@ describe(radialShape, () => {
 
   it("keeps the box's proportions for the default ellipse", () => {
     // GIVEN no shape at all on a 200×100 box
-    const shape = radialShape("", 200, 100);
+    const extent = radialExtent("", 200, 100);
 
     // WHEN reading its radii
-    const radii = [shape.rx, shape.ry];
+    const radii = [extent.rx, extent.ry];
 
     // THEN the ellipse reaches the corners: each side's half times √2
     expect(radii).toStrictEqual([100 * Math.SQRT2, 50 * Math.SQRT2]);
@@ -141,10 +141,10 @@ describe(radialShape, () => {
 
   it("takes explicit sizes", () => {
     // GIVEN an ellipse of 40% by 30px at the top left
-    const shape = radialShape("ellipse 40% 30px at left top", 200, 100);
+    const extent = radialExtent("ellipse 40% 30px at left top", 200, 100);
 
     // WHEN reading it
-    const read = [shape.centre, shape.rx, shape.ry];
+    const read = [extent.centre, extent.rx, extent.ry];
 
     // THEN the radii are 80 and 30 from the corner
     expect(read).toStrictEqual([[0, 0], 80, 30]);
