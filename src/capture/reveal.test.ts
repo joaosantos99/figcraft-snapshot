@@ -37,6 +37,7 @@ describe(scrolledTo, () => {
   it("scrolls where asked and returns how to put it back where it was", () => {
     // GIVEN a window the user scrolled to (5, 8)
     const to: string[] = [];
+
     const win: ScrolledWindow = {
       scrollX: 5,
       scrollY: 8,

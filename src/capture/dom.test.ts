@@ -3,8 +3,8 @@ import { describe, expect, it } from "@effect/vitest";
 
 import { boxChildren, isElement } from "@/src/capture/dom";
 
-/** Elements by id, text as quoted. */
-const names = (nodes: readonly Node[]): string[] =>
+// Elements by id, text as quoted.
+const names = (nodes: readonly Node[]) =>
   nodes.map((node) =>
     isElement(node) ? node.id : `"${node.nodeValue ?? ""}"`
   );

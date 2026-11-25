@@ -10,8 +10,8 @@ import {
 } from "@/src/capture/stacking";
 import type { StackStyle } from "@/src/capture/stacking";
 
-/** A computed style that starts no stacking context, with `fields` changed. */
-const stackStyle = (fields: Partial<StackStyle> = {}): StackStyle => ({
+// A computed style that starts no stacking context, with `fields` changed.
+const stackStyle = (fields: Partial<StackStyle> = {}) => ({
   position: "static",
   zIndex: "auto",
   opacity: "1",
@@ -24,14 +24,10 @@ const stackStyle = (fields: Partial<StackStyle> = {}): StackStyle => ({
   ...fields,
 });
 
-const layer = (
-  name: string,
-  paintOrder: number,
-  positioned = false
-): SnapNode => snapNode({ name, paintOrder, positioned });
+const layer = (name: string, paintOrder: number, positioned = false) =>
+  snapNode({ name, paintOrder, positioned });
 
-const names = (nodes: readonly SnapNode[]): string[] =>
-  nodes.map((node) => node.name);
+const names = (nodes: readonly SnapNode[]) => nodes.map((node) => node.name);
 
 describe(ownPaintOrder, () => {
   it("orders negative z-index, flow, positioned and positive z-index boxes", () => {

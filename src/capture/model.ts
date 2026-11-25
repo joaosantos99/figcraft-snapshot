@@ -8,13 +8,16 @@ export interface Rgba {
   readonly a: number;
 }
 
+/** How an image fills its layer: cover, contain, stretched to the box, or tiled. */
 export type ScaleMode = "FILL" | "FIT" | "STRETCH" | "TILE";
 
+/** One colour stop of a gradient, at a position from 0 to 1 along it. */
 export interface GradientStop {
   readonly color: Rgba;
   readonly position: number;
 }
 
+/** One fill of a layer: a solid colour, a linear or radial gradient, or an image. */
 export type Paint =
   | { readonly type: "SOLID"; readonly color: Rgba; readonly opacity: number }
   | {
@@ -34,8 +37,10 @@ export type Paint =
       readonly scale?: number;
     };
 
+/** The image fill of a layer, its bytes stored under `hashHex`. */
 export type ImagePaint = Extract<Paint, { readonly type: "IMAGE" }>;
 
+/** A layer's border, or a vector's stroke. */
 export interface Stroke {
   readonly color: Rgba;
   readonly weight: number;
@@ -89,6 +94,7 @@ export interface VectorNetwork {
   readonly size: { readonly w: number; readonly h: number };
 }
 
+/** Corner radii: top left, top right, bottom right, bottom left. */
 export interface Radius {
   readonly tl: number;
   readonly tr: number;
@@ -99,6 +105,7 @@ export interface Radius {
 /** Top, right, bottom, left. */
 export type Padding = readonly [number, number, number, number];
 
+/** How auto layout places children along its main axis (`justify-content`). */
 export type MainAlign =
   | "MIN"
   | "CENTER"
@@ -106,6 +113,8 @@ export type MainAlign =
   | "SPACE_BETWEEN"
   | "SPACE_AROUND"
   | "SPACE_EVENLY_CSS";
+
+/** How auto layout places children across its main axis (`align-items`). */
 export type CrossAlign = "MIN" | "CENTER" | "MAX" | "BASELINE";
 
 /** `display: flex` as auto layout. */
@@ -140,18 +149,22 @@ export interface GridLayout {
   readonly subgridRows?: boolean;
 }
 
+/** A frame's auto layout: flex or grid. */
 export type Layout = FlexLayout | GridLayout;
 
+/** The first grid track an item sits in, and how many it spans. */
 export interface TrackSpan {
   readonly index: number;
   readonly span: number;
 }
 
+/** The grid cell an item sits in: its column and row tracks. */
 export interface GridAnchor {
   readonly col: TrackSpan;
   readonly row: TrackSpan;
 }
 
+/** A length in pixels or as a percentage of the font size. */
 // oxlint-disable-next-line typescript/consistent-type-definitions -- kiwi records need the implicit index signature only a type has
 export type LengthValue = {
   readonly value: number;
@@ -170,6 +183,7 @@ export interface CharacterStyle {
   readonly color: Rgba;
 }
 
+/** A text layer's characters, its own style, and the styled runs inside it. */
 export interface TextStyle extends CharacterStyle {
   readonly chars: string;
   readonly paragraphs: number;
@@ -185,6 +199,7 @@ export interface TextStyle extends CharacterStyle {
   readonly characterStyles: readonly CharacterStyle[];
 }
 
+/** The kinds of layer the capture makes. */
 export type NodeKind = "FRAME" | "TEXT" | "ROUNDED_RECTANGLE" | "VECTOR";
 
 /** A captured layer, positioned relative to its parent layer. */
@@ -204,7 +219,7 @@ export interface SnapNode {
   layout: Layout | null;
   /** `position: absolute` or `fixed`. */
   positioned: boolean;
-  /** In a flex parent: `flex-grow` > 0. */
+  /** In a flex parent: `flex-grow` \> 0. */
   grow: boolean;
   /** In a flex parent: stretched across. */
   stretch: boolean;
@@ -222,29 +237,40 @@ export interface SnapNode {
   network: VectorNetwork | null;
 }
 
+/** Square corners. */
 export const NO_RADIUS: Radius = { tl: 0, tr: 0, br: 0, bl: 0 };
 
-export const snapNode = (fields: Partial<SnapNode>): SnapNode => ({
-  kind: "FRAME",
-  name: "Layer",
-  x: 0,
-  y: 0,
-  w: 0,
-  h: 0,
-  opacity: 1,
-  fills: [],
-  stroke: null,
-  radius: NO_RADIUS,
-  clip: false,
-  layout: null,
-  positioned: false,
-  grow: false,
-  stretch: false,
-  flow: false,
-  gridAnchor: null,
-  paintOrder: 0,
-  children: [],
-  text: null,
-  network: null,
-  ...fields,
-});
+/**
+ * A layer with every field at its default (an empty, unpositioned frame), overridden by `fields`.
+ *
+ * @param fields - The fields that differ from the defaults.
+ * @returns The layer.
+ */
+export const snapNode = (fields: Partial<SnapNode>) => {
+  const node: SnapNode = {
+    kind: "FRAME",
+    name: "Layer",
+    x: 0,
+    y: 0,
+    w: 0,
+    h: 0,
+    opacity: 1,
+    fills: [],
+    stroke: null,
+    radius: NO_RADIUS,
+    clip: false,
+    layout: null,
+    positioned: false,
+    grow: false,
+    stretch: false,
+    flow: false,
+    gridAnchor: null,
+    paintOrder: 0,
+    children: [],
+    text: null,
+    network: null,
+    ...fields,
+  };
+
+  return node;
+};

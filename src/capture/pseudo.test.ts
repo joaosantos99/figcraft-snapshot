@@ -3,8 +3,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { pseudoBox } from "@/src/capture/pseudo";
 import type { PseudoBoxStyle, PseudoHost } from "@/src/capture/pseudo";
 
-/** An 8px absolutely positioned dot at the host's top left corner, with `fields` changed. */
-const dot = (fields: Partial<PseudoBoxStyle> = {}): PseudoBoxStyle => ({
+// An 8px absolutely positioned dot at the host's top left corner, with `fields` changed.
+const dot = (fields: Partial<PseudoBoxStyle> = {}) => ({
   content: '""',
   display: "block",
   position: "absolute",

@@ -51,6 +51,7 @@ describe(onBackground, () => {
       color: { r: 1, g: 1, b: 1, a: 1 },
       opacity: 1,
     } as const;
+
     const frame = snapNode({ fills: [white] });
 
     // WHEN placing it on a dark background
