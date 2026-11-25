@@ -100,7 +100,10 @@ Then walk `doc.pages` with `doc.node(id)`: `node.layout` (auto layout mode), `no
 
 ## Known limits
 
-- box shadows and blurs aren't exported; stacking follows DOM order, not z-index
+- box shadows and blurs aren't exported
+- `z-index` only reorders positioned (absolute, fixed) layers among their siblings: layers in auto layout flow keep page order, which places them, and a layer lifted by a descendant's `z-index` paints above with all of it
+- `::before` / `::after` content and list markers aren't captured
+- an element clipping one axis only (`overflow-x: clip`) clips both ways when less spills along the other axis than it hides, else not at all
 - images that are cross-origin without CORS, or slower than 10 s, are left out; the bar counts each kind of thing left out, not each instance
 - `<textarea>` text is dropped (its text node has no layout box)
 - text the page keeps invisible is dropped: a screen-reader-only `clip` or 1px `overflow: hidden` box, and the −9999px hanging indent
