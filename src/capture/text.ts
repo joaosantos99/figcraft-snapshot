@@ -46,6 +46,31 @@ export const controlText = (el: Element): string | null => {
   return null;
 };
 
+/** The text of a form control that shows on the page, or `null` when it shows none. */
+export const controlTextShown = (el: Element): string | null => {
+  if (isSelect(el)) {
+    return el.selectedOptions[0]?.text ?? "";
+  }
+  const control = controlText(el);
+  if (control === null || control === "") {
+    return null;
+  }
+  const hasValue = isTextArea(el)
+    ? el.value !== ""
+    : isInput(el) && el.value !== "";
+  if (hasValue) {
+    return control;
+  }
+  // A placeholder counts only when the browser draws it: a form can hide it (opacity 0) and
+  // stand the field's label over the input instead, as GitHub's sign-up form does.
+  const placeholder = (el.ownerDocument.defaultView ?? window).getComputedStyle(
+    el,
+    "::placeholder"
+  );
+  const opacity = Number.parseFloat(placeholder.opacity);
+  return placeholder.visibility !== "hidden" && opacity !== 0 ? control : null;
+};
+
 /** The text nodes laid out in the element's own box that hold more than whitespace. */
 export const ownTextNodes = (el: Element): Text[] =>
   boxChildren(el).filter(

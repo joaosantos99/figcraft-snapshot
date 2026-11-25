@@ -26,6 +26,29 @@ const style = (fields: Partial<LayoutStyle>): LayoutStyle => ({
 });
 
 describe(layoutOf, () => {
+  it("reads a subgrid axis as the parent's tracks, resolved once its place is known", () => {
+    // GIVEN a grid whose rows are a subgrid over three parent tracks
+    const css = style({
+      display: "grid",
+      gridTemplateColumns: "200px",
+      gridTemplateRows: "subgrid",
+    });
+
+    // WHEN reading its layout
+    const layout = layoutOf(css);
+
+    // THEN the columns are read and the rows wait for the parent's, marked as a subgrid
+    expect(layout).toStrictEqual({
+      mode: "GRID",
+      gap: 8,
+      crossGap: 6,
+      padding: [1, 2, 3, 4],
+      cols: [200],
+      rows: [],
+      subgridRows: true,
+    });
+  });
+
   it("maps a flex row to horizontal auto layout", () => {
     // GIVEN a centred, spaced-between flex row
     const css = style({
@@ -109,6 +132,18 @@ describe(gridSpan, () => {
     // THEN it starts at track 1 and spans two
     expect(span).toStrictEqual({ index: 1, span: 2 });
   });
+
+  it("anchors to the track the box covers most of, past a line's bleed", () => {
+    // GIVEN two rows of 60px and 40px, and a text box that starts 1px into the first row's end
+    // but sits almost entirely in the second
+    const sizes = [60, 40];
+
+    // WHEN locating the box
+    const span = gridSpan(sizes, 0, 0, 59, 80);
+
+    // THEN it anchors to the second row, which holds most of it
+    expect(span).toStrictEqual({ index: 1, span: 2 });
+  });
 });
 
 describe(markFlow, () => {
@@ -139,6 +174,60 @@ describe(markFlow, () => {
       { index: 1, span: 1 },
       false,
     ]);
+  });
+
+  it("resolves a subgrid's rows to the parent tracks it spans", () => {
+    // GIVEN a 2-track row grid whose card spans both tracks and lays its rows out as a subgrid
+    const root = snapNode({
+      layout: {
+        mode: "GRID",
+        gap: 0,
+        crossGap: 0,
+        padding: [0, 0, 0, 0],
+        cols: [300, 300],
+        rows: [62, 46],
+      },
+      children: [
+        snapNode({
+          name: "card",
+          x: 0,
+          w: 300,
+          h: 108,
+          layout: {
+            mode: "GRID",
+            gap: 0,
+            crossGap: 0,
+            padding: [24, 24, 24, 24],
+            cols: [252],
+            rows: [],
+            subgridRows: true,
+          },
+          children: [
+            snapNode({ name: "stat", x: 24, y: 26, w: 86, h: 38 }),
+            snapNode({ name: "caption", x: 24, y: 62, w: 252, h: 21 }),
+          ],
+        }),
+      ],
+    });
+
+    // WHEN marking the flow
+    markFlow(root, null);
+
+    // THEN the card's rows are the two tracks it spans, with its own padding taken off the ends,
+    // and its texts anchor to one each
+    const [card] = root.children;
+    expect(card?.layout).toStrictEqual({
+      mode: "GRID",
+      gap: 0,
+      crossGap: 0,
+      padding: [24, 24, 24, 24],
+      cols: [252],
+      rows: [38, 22],
+      subgridRows: true,
+    });
+    expect(
+      card?.children.map((child) => child.gridAnchor?.row.index)
+    ).toStrictEqual([0, 1]);
   });
 });
 

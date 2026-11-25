@@ -1,5 +1,6 @@
 import type {
   CrossAlign,
+  GridLayout,
   Layout,
   MainAlign,
   Padding,
@@ -83,6 +84,39 @@ export const paddingOf = (style: PaddingStyle): Padding => [
   px(style.paddingLeft) + px(style.borderLeftWidth),
 ];
 
+/** The grid auto layout for a grid container's style, or `null` when it has no readable tracks. */
+const gridLayoutOf = (
+  style: LayoutStyle,
+  padding: Padding,
+  columnGap: number,
+  rowGap: number
+): Layout | null => {
+  const colsValue = style.gridTemplateColumns;
+  const rowsValue = style.gridTemplateRows;
+  // A subgrid's tracks are the parent grid's, for the tracks of it the element spans; they
+  // resolve once the element's place in its parent is known (in `markFlow`).
+  const subgridCols = colsValue.trim().startsWith("subgrid");
+  const subgridRows = rowsValue.trim().startsWith("subgrid");
+  const cols = subgridCols ? [] : trackSizes(colsValue);
+  const rows = subgridRows ? [] : trackSizes(rowsValue);
+  if (
+    (cols.length === 0 && !subgridCols) ||
+    (rows.length === 0 && !subgridRows)
+  ) {
+    return null;
+  }
+  return {
+    mode: "GRID",
+    gap: columnGap,
+    crossGap: rowGap,
+    padding,
+    cols,
+    rows,
+    ...(subgridCols ? { subgridCols: true } : {}),
+    ...(subgridRows ? { subgridRows: true } : {}),
+  };
+};
+
 /** The auto layout for a flex or grid container, or `null` for any other display. */
 export const layoutOf = (style: LayoutStyle): Layout | null => {
   const { display } = style;
@@ -96,19 +130,7 @@ export const layoutOf = (style: LayoutStyle): Layout | null => {
   const rowGap = px(style.rowGap);
 
   if (isGrid) {
-    const cols = trackSizes(style.gridTemplateColumns);
-    const rows = trackSizes(style.gridTemplateRows);
-    if (cols.length === 0 || rows.length === 0) {
-      return null;
-    }
-    return {
-      mode: "GRID",
-      gap: columnGap,
-      crossGap: rowGap,
-      padding,
-      cols,
-      rows,
-    };
+    return gridLayoutOf(style, padding, columnGap, rowGap);
   }
 
   const column = style.flexDirection.includes("column");
@@ -128,7 +150,8 @@ export const layoutOf = (style: LayoutStyle): Layout | null => {
 
 /**
  * The tracks a box from `from` to `to` covers in one axis of a grid whose first track starts at
- * `start`: the first one it overlaps by more than half a pixel, and how many.
+ * `start`: the one it covers most of (a line's glyph boxes reach a little into the track before
+ * theirs), and how many it overlaps at all.
  */
 export const gridSpan = (
   sizes: readonly number[],
@@ -138,22 +161,86 @@ export const gridSpan = (
   to: number
 ): TrackSpan => {
   let at = start;
-  let first = -1;
+  let index = -1;
+  let best = 0;
   let span = 0;
   for (const [i, size] of sizes.entries()) {
     const end = at + size;
     if (from < end - 0.5 && to > at + 0.5) {
-      if (first === -1) {
-        first = i;
+      const overlap = Math.min(to, end) - Math.max(from, at);
+      if (index === -1 || overlap > best) {
+        index = i;
+        best = overlap;
       }
       span += 1;
     }
     at = end + gap;
   }
-  return { index: Math.max(0, first), span: Math.max(1, span) };
+  return { index: Math.max(0, index), span: Math.max(1, span) };
 };
 
-/** Mark which layers flow in their parent's auto layout, and anchor grid children to tracks. */
+/**
+ * The tracks of `sizes` the subgrid at `index` spans, `span` of them, with the subgrid's own
+ * `before` / `after` padding taken off the end tracks, where the spec puts it.
+ */
+const trackRange = (
+  sizes: readonly number[],
+  index: number,
+  span: number,
+  before: number,
+  after: number
+): number[] => {
+  const range = sizes.slice(index, index + span);
+  if (range.length === 0) {
+    return [];
+  }
+  const tracks = [...range];
+  const [first] = tracks;
+  const last = tracks.at(-1);
+  tracks[0] = Math.max(0, (first ?? 0) - before);
+  tracks[tracks.length - 1] = Math.max(0, (last ?? 0) - after);
+  return tracks;
+};
+
+/**
+ * A subgrid's tracks are the parent grid's own, for the tracks of it the element spans, now that
+ * its place in that parent is measured. Without a place (a subgrid picked as the whole capture)
+ * the tracks stay as they were read: empty.
+ */
+const resolveSubgrid = (node: SnapNode, parentLayout: GridLayout): void => {
+  const { layout, gridAnchor } = node;
+  if (layout?.mode !== "GRID" || gridAnchor === null) {
+    return;
+  }
+  const [top, right, bottom, left] = layout.padding;
+  node.layout = {
+    ...layout,
+    cols:
+      layout.subgridCols === true
+        ? trackRange(
+            parentLayout.cols,
+            gridAnchor.col.index,
+            gridAnchor.col.span,
+            left,
+            right
+          )
+        : layout.cols,
+    rows:
+      layout.subgridRows === true
+        ? trackRange(
+            parentLayout.rows,
+            gridAnchor.row.index,
+            gridAnchor.row.span,
+            top,
+            bottom
+          )
+        : layout.rows,
+  };
+};
+
+/**
+ * Mark which layers flow in their parent's auto layout, and anchor grid children to tracks.
+ */
 export const markFlow = (node: SnapNode, parentLayout: Layout | null): void => {
   node.flow = parentLayout !== null && !node.positioned;
   if (parentLayout?.mode === "GRID" && node.flow) {
@@ -174,6 +261,7 @@ export const markFlow = (node: SnapNode, parentLayout: Layout | null): void => {
         node.y + node.h
       ),
     };
+    resolveSubgrid(node, parentLayout);
   }
   for (const child of node.children) {
     markFlow(child, node.layout);

@@ -90,6 +90,10 @@ export interface GridLayout {
   readonly padding: Padding;
   readonly cols: readonly number[];
   readonly rows: readonly number[];
+  /** `grid-template-columns: subgrid`: the columns are the parent grid's, which this spans. */
+  readonly subgridCols?: boolean;
+  /** `grid-template-rows: subgrid`: the rows are the parent grid's, which this spans. */
+  readonly subgridRows?: boolean;
 }
 
 export type Layout = FlexLayout | GridLayout;

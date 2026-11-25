@@ -53,7 +53,7 @@ import {
 import {
   characterStyleOf,
   controlRun,
-  controlText,
+  controlTextShown,
   ownTextNodes,
   textElementLayer,
   textLayer,
@@ -487,7 +487,7 @@ class Walker {
 
     const fills = await this.fills(el, style);
     const stroke = strokeOf(style);
-    const control = controlText(el);
+    const control = controlTextShown(el);
     const textNodes = ownTextNodes(el);
     // Content that is only inline text (spans, links, <br>) becomes one text layer with styled
     // runs, so FigCraft lays it out as one block of text.
