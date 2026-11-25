@@ -10,44 +10,53 @@ import {
 
 const BOX = new DOMRect(0, 0, 20, 20);
 
-const svg = (markup: string): Element => {
+const svg = (markup: string) => {
   const host = document.createElement("div");
   host.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" ${markup}</svg>`;
   document.body.append(host);
   const found = host.querySelector("svg");
+
   if (found === null) {
     throw new Error("the markup held no svg");
   }
+
   return found;
 };
 
-/** The item at `index`, failing the test when there is none. */
-const item = <T>(list: readonly T[] | null | undefined, index: number): T => {
+// The item at `index`, failing the test when there is none.
+const item = <T>(list: readonly T[] | null | undefined, index: number) => {
   const value = list?.at(index);
+
   if (value === undefined) {
     throw new Error(`nothing at ${index}`);
   }
+
   return value;
 };
 
-/** The vector layers under `nodes`, however deep. */
-const vectors = (nodes: readonly SnapNode[] | null): SnapNode[] => {
+// The vector layers under `nodes`, however deep.
+const vectors = (nodes: readonly SnapNode[] | null) => {
   const out: SnapNode[] = [];
+
   for (const node of nodes ?? []) {
     if (node.kind === "VECTOR") {
       out.push(node);
     }
+
     out.push(...vectors(node.children));
   }
+
   return out;
 };
 
-/** The one vector layer the svg holds, failing the test otherwise. */
-const oneVector = (nodes: readonly SnapNode[] | null): SnapNode => {
+// The one vector layer the svg holds, failing the test otherwise.
+const oneVector = (nodes: readonly SnapNode[] | null) => {
   const found = vectors(nodes);
+
   if (found.length !== 1) {
     throw new Error(`expected one vector layer, found ${found.length}`);
   }
+
   return item(found, 0);
 };
 
@@ -57,6 +66,7 @@ describe(trySvgVectorNodes, () => {
     const el = svg(
       `viewBox="0 0 10 10" fill="rgb(255, 0, 0)"><path d="M1 1L9 1L5 9Z"/></svg>`
     );
+
     // WHEN the svg becomes vector layers
     const nodes = trySvgVectorNodes(el, BOX);
     // THEN one vector layer holds the shape: a solid red fill over a region of one loop
@@ -75,6 +85,7 @@ describe(trySvgVectorNodes, () => {
     const el = svg(
       `viewBox="0 0 10 10" fill="rgb(0, 0, 0)"><path d="M5 5L6 5L6 6Z"/></svg>`
     );
+
     // WHEN the svg becomes vector layers
     const nodes = trySvgVectorNodes(el, BOX);
     // THEN the shape's coordinates double
@@ -88,6 +99,7 @@ describe(trySvgVectorNodes, () => {
     const el = svg(
       `viewBox="0 0 20 10"><g transform="translate(5 0)" opacity="0.5" fill="rgb(0, 255, 0)"><path d="M0 0L2 0L1 2Z"/></g></svg>`
     );
+
     // WHEN the svg becomes vector layers
     const nodes = trySvgVectorNodes(el, BOX);
     // THEN the shape sits translated (the viewBox fits by width) at half opacity in green
@@ -103,6 +115,7 @@ describe(trySvgVectorNodes, () => {
     const el = svg(
       `fill="rgb(0, 0, 0)" fill-rule="evenodd"><path d="M0 0L10 0L10 10L0 10Z"/></svg>`
     );
+
     // WHEN the svg becomes vector layers
     const nodes = trySvgVectorNodes(el, BOX);
     // THEN the region says even-odd
@@ -115,6 +128,7 @@ describe(trySvgVectorNodes, () => {
     const el = svg(
       `fill="none" stroke="rgb(18, 52, 86)" stroke-width="2" stroke-linecap="round"><path d="M2 2L18 8"/></svg>`
     );
+
     // WHEN the svg becomes vector layers
     const nodes = trySvgVectorNodes(el, BOX);
     // THEN no regions fill it and the stroke keeps its colour, weight and cap
@@ -140,6 +154,7 @@ describe(trySvgVectorNodes, () => {
     const el = svg(
       `fill="rgb(0, 0, 0)"><text>hi</text><path d="M0 0L1 1"/></svg>`
     );
+
     // WHEN the svg becomes vector layers
     // THEN the answer is null, and the caller rasterizes
     expect(trySvgVectorNodes(el, BOX)).toBeNull();
@@ -150,6 +165,7 @@ describe(trySvgVectorNodes, () => {
     const el = svg(
       `fill="rgb(0, 0, 0)"><path d="M0 0L10 10"/><path d="M0 0L"/></svg>`
     );
+
     // WHEN the svg becomes vector layers
     // THEN the answer is null, rather than the first path alone
     expect(trySvgVectorNodes(el, BOX)).toBeNull();
@@ -168,6 +184,7 @@ describe(trySvgVectorNodes, () => {
     const el = svg(
       `fill="url(#g)"><defs><linearGradient id="g"><stop stop-color="rgb(255, 0, 0)"/><stop offset="1" stop-color="rgb(0, 0, 255)"/></linearGradient></defs><path d="M0 0L10 0L10 10L0 10Z"/></svg>`
     );
+
     // WHEN the svg becomes vector layers
     const nodes = trySvgVectorNodes(el, BOX);
     // THEN the fill is a linear gradient with both stops
@@ -183,6 +200,7 @@ describe(trySvgVectorNodes, () => {
     const el = svg(
       `viewBox="0 0 100 100" fill="rgb(0, 0, 0)"><rect x="2" y="2" width="4" height="4" transform="translate(10 8)"/></svg>`
     );
+
     // WHEN the svg becomes vector layers
     const nodes = trySvgVectorNodes(el, BOX);
     // THEN the rect sits translated (the viewBox shrinks both by four fifths) at a real area
@@ -198,6 +216,7 @@ describe(trySvgVectorNodes, () => {
     const el = svg(
       `fill="rgb(0, 0, 0)"><defs><path id="dot" d="M0 0L2 0L1 2Z"/></defs><use href="#dot" x="3" y="1"/></svg>`
     );
+
     // WHEN the svg becomes vector layers
     const nodes = trySvgVectorNodes(el, BOX);
     // THEN the shape draws at the use's place
@@ -211,6 +230,7 @@ describe(trySvgVectorNodes, () => {
     const el = svg(
       `fill="rgb(0, 0, 0)"><defs><symbol id="s" viewBox="0 0 10 10"><path d="M0 0L10 0L10 10L0 10Z"/></symbol></defs><use href="#s" width="10" height="10"/></svg>`
     );
+
     // WHEN the svg becomes vector layers
     const nodes = trySvgVectorNodes(el, BOX);
     // THEN the symbol's content lands inside the use's viewport
@@ -225,6 +245,7 @@ describe(svgMarkupNodes, () => {
     // GIVEN the markup of an SVG file with one shape
     const markup =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0L10 0L10 10Z" fill="rgb(255, 0, 0)"/></svg>';
+
     // WHEN it becomes vector layers in a box
     const nodes = svgMarkupNodes(markup, BOX);
     // THEN one vector layer with a solid fill comes out

@@ -6,22 +6,24 @@ import {
   compose,
   parsePath,
   parseTransform,
-  shapePath,
+  elementPath,
   transformSubpaths,
 } from "@/src/capture/svg-geometry";
 import type { Cubic, Subpath } from "@/src/capture/svg-geometry";
 
-/** The item at `index`, failing the test when there is none. */
-const item = <T>(list: readonly T[] | null | undefined, index: number): T => {
+// The item at `index`, failing the test when there is none.
+const item = <T>(list: readonly T[] | null | undefined, index: number) => {
   const value = list?.at(index);
+
   if (value === undefined) {
     throw new Error(`nothing at ${index}`);
   }
+
   return value;
 };
 
-/** The first subpath, failing the test when the parse gave none. */
-const firstOf = (subs: Subpath[] | null): Subpath => item(subs, 0);
+// The first subpath, failing the test when the parse gave none.
+const firstOf = (subs: Subpath[] | null) => item(subs, 0);
 
 describe(parsePath, () => {
   it("reads a line as one straight cubic in one open subpath", () => {
@@ -103,9 +105,11 @@ describe(parsePath, () => {
     expect(sub.cubics).toHaveLength(1);
     const cubic = item(sub.cubics, 0);
     const kappa = 10 * (4 / 3) * Math.tan(Math.PI / 8);
+
     const rounded = [cubic.c1, cubic.c2, cubic.to].map((p) =>
       p.map((v) => Math.round(v * 1000) / 1000)
     );
+
     const k = Math.round(kappa * 1000) / 1000;
     expect(rounded).toStrictEqual([
       [10, k],
@@ -145,14 +149,15 @@ describe(parsePath, () => {
   });
 });
 
-describe(shapePath, () => {
+describe(elementPath, () => {
   it("reads a circle as four cubics closed around its centre", () => {
     // GIVEN a circle of radius 10 at (20, 30)
     // WHEN it becomes subpaths
-    const subs = shapePath(
+    const subs = elementPath(
       "circle",
       (name) => ({ cx: "20", cy: "30", r: "10" })[name] ?? null
     );
+
     // THEN one closed subpath of four cubics starts at its right
     expect(subs).toHaveLength(1);
     expect(firstOf(subs).closed).toBeTruthy();
@@ -163,10 +168,11 @@ describe(shapePath, () => {
   it("reads a plain rect as its four edges closed", () => {
     // GIVEN a rect with no corner radius
     // WHEN it becomes subpaths
-    const subs = shapePath(
+    const subs = elementPath(
       "rect",
       (name) => ({ x: "0", y: "0", width: "20", height: "10" })[name] ?? null
     );
+
     // THEN four edges hold it as one closed subpath, over a real area
     expect(firstOf(subs).cubics).toHaveLength(4);
     expect(boundsOf(subs ?? [])).toStrictEqual({ x: 0, y: 0, w: 20, h: 10 });
@@ -175,11 +181,12 @@ describe(shapePath, () => {
   it("reads a rect with rounded corners as edges and quarter ovals", () => {
     // GIVEN a rect with a corner radius
     // WHEN it becomes subpaths
-    const subs = shapePath(
+    const subs = elementPath(
       "rect",
       (name) =>
         ({ x: "0", y: "0", width: "20", height: "10", rx: "4" })[name] ?? null
     );
+
     // THEN eight cubics round it: four edges and four corners
     expect(firstOf(subs).cubics).toHaveLength(8);
     expect(boundsOf(subs ?? [])).toStrictEqual({ x: 0, y: 0, w: 20, h: 10 });
@@ -189,11 +196,12 @@ describe(shapePath, () => {
     // GIVEN a polygon and a polyline of the same points
     // WHEN both become subpaths
     const points = "0 0 10 0 10 10";
-    const pointAttrs = (name: string): string | null =>
-      name === "points" ? points : null;
+
+    const pointAttrs = (name: string) => (name === "points" ? points : null);
+
     // THEN only the polygon closes
-    expect(firstOf(shapePath("polygon", pointAttrs)).closed).toBeTruthy();
-    expect(firstOf(shapePath("polyline", pointAttrs)).closed).toBeFalsy();
+    expect(firstOf(elementPath("polygon", pointAttrs)).closed).toBeTruthy();
+    expect(firstOf(elementPath("polyline", pointAttrs)).closed).toBeFalsy();
   });
 });
 
@@ -240,6 +248,7 @@ describe(transformSubpaths, () => {
       ],
       compose([1, 0, 0, 1, 10, 5], [1, 0, 0, 1, 0, 0])
     );
+
     // THEN every point moves by the translation
     const sub = item(subs, 0);
     expect(sub.start).toStrictEqual([10, 5]);
@@ -259,6 +268,7 @@ describe(boundsOf, () => {
         closed: false,
       },
     ]);
+
     // THEN the bounds reach the curve's own extreme
     expect(box.x).toBe(0);
     expect(box.w).toBeCloseTo(3);
