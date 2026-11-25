@@ -45,6 +45,12 @@ import type {
 } from "@/src/capture/model";
 import { revealPage, scrolledTo } from "@/src/capture/reveal";
 import {
+  isStackingContext,
+  ownPaintOrder,
+  paintOrderOf,
+  paintOrdered,
+} from "@/src/capture/stacking";
+import {
   isTurned,
   radiusOf,
   scaleModeOf,
@@ -331,6 +337,7 @@ const placement = (
       clientHeight: el.clientHeight,
     }),
     positioned,
+    paintOrder: ownPaintOrder(style, parentLayout !== null),
     ...(positioned ? {} : flexChild(style, parentLayout)),
   };
 };
@@ -622,7 +629,13 @@ class Walker {
     }
     if (kind === "FRAME") {
       node.layout = autoLayoutOf(node, layout, paddingOf(style));
+      node.children = paintOrdered(node.children, node.layout !== null);
     }
+    node.paintOrder = paintOrderOf(
+      node.paintOrder,
+      isStackingContext(style, parentLayout !== null),
+      node.children
+    );
     return node;
   }
 

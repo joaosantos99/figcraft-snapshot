@@ -107,6 +107,7 @@ const holder = (
     name: child.name,
     ...box,
     stretch: true,
+    paintOrder: child.paintOrder,
     children: [child],
   });
 };

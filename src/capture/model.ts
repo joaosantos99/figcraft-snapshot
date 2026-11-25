@@ -211,6 +211,11 @@ export interface SnapNode {
   /** In an auto layout parent and not positioned. */
   flow: boolean;
   gridAnchor: GridAnchor | null;
+  /**
+   * Where the layer paints among its siblings (`z-index`, positioning), lifted by its
+   * descendants' when it starts no stacking context of its own. Orders the children, not saved.
+   */
+  paintOrder: number;
   children: SnapNode[];
   text: TextStyle | null;
   /** On a VECTOR: the shape's network. */
@@ -237,6 +242,7 @@ export const snapNode = (fields: Partial<SnapNode>): SnapNode => ({
   stretch: false,
   flow: false,
   gridAnchor: null,
+  paintOrder: 0,
   children: [],
   text: null,
   network: null,
