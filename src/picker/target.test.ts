@@ -14,11 +14,13 @@ const press = (metaKey: boolean, ctrlKey: boolean) => ({
   ctrlKey,
 });
 
-const find = (selector: string): Element => {
+const find = (selector: string) => {
   const el = document.querySelector(selector);
+
   if (!el) {
     throw new Error(`no ${selector} in the fixture`);
   }
+
   return el;
 };
 
@@ -165,6 +167,7 @@ describe("picker targets", () => {
 
       // WHEN checking each on a Mac and on Windows
       const onMac = presses.map((event) => isWholePageShortcut(event, true));
+
       const onWindows = presses.map((event) =>
         isWholePageShortcut(event, false)
       );
