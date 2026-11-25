@@ -7,15 +7,13 @@ import {
   urlSource,
 } from "@/src/capture/images";
 
-/** A fetch that never answers, only rejecting when its request is aborted. */
-const hangingFetch = async (
-  _url: RequestInfo | URL,
-  init?: RequestInit
-): Promise<Response> => {
+// A fetch that never answers, only rejecting when its request is aborted.
+const hangingFetch = async (_url: RequestInfo | URL, init?: RequestInit) => {
   const { promise, reject } = Promise.withResolvers<Response>();
   init?.signal?.addEventListener("abort", () => {
     reject(init.signal?.reason);
   });
+
   return await promise;
 };
 
