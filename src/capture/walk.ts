@@ -51,6 +51,13 @@ import {
   strokeFrom,
 } from "@/src/capture/style";
 import {
+  isSvgRoot,
+  svgMarkup,
+  svgMarkupNodes,
+  svgSourceLooksLikeSvg,
+  trySvgVectorNodes,
+} from "@/src/capture/svg-vector";
+import {
   characterStyleOf,
   controlRun,
   controlTextShown,
@@ -306,6 +313,37 @@ const inlineTextLayer = (
   return run && textLayer(run, style, doc);
 };
 
+/**
+ * An `<img>` showing an SVG: its markup becomes vector layers in the image's box. `null` when the
+ * source isn't an SVG the capture can read, and the image fill takes over.
+ */
+const svgImageLayer = async (
+  el: HTMLImageElement,
+  parent: DOMRect
+): Promise<SnapNode | null> => {
+  const src = el.currentSrc || el.src;
+  const markup =
+    src.length > 0 && svgSourceLooksLikeSvg(src) ? await svgMarkup(src) : null;
+  if (markup === null) {
+    return null;
+  }
+  const rect = el.getBoundingClientRect();
+  const vectors = svgMarkupNodes(markup, rect);
+  if (vectors === null || vectors.length === 0) {
+    return null;
+  }
+  const alt = el.getAttribute("alt")?.trim() ?? "";
+  return snapNode({
+    kind: "FRAME",
+    name: alt === "" ? layerName(el) : alt,
+    ...placement(styleOf(el), rect, parent, null),
+    fills: [],
+    stroke: null,
+    layout: null,
+    children: [...vectors],
+  });
+};
+
 interface Contents {
   readonly isRoot: boolean;
   readonly hasElementChildren: boolean;
@@ -458,13 +496,6 @@ class Walker {
     if (isCanvas(el)) {
       return await this.images.paint(canvasSource(el), "FILL");
     }
-    if (el.tagName === "svg") {
-      const paint = await this.images.paint(inlineSvgSource(el), "FILL");
-      if (!paint) {
-        this.#warnings.push("an inline SVG could not be rasterized");
-      }
-      return paint;
-    }
     return null;
   }
 
@@ -483,6 +514,10 @@ class Walker {
     if (depth > MAX_DEPTH) {
       this.#warnings.push(TOO_DEEP);
       return null;
+    }
+    const svg = await this.svgLayer(el, parent);
+    if (svg) {
+      return svg;
     }
 
     const fills = await this.fills(el, style);
@@ -619,6 +654,56 @@ class Walker {
       this.images.add(image);
     }
     this.#warnings.push(...remote.warnings);
+  }
+
+  /**
+   * An SVG's own vector layer, standing in before the ordinary walk: an inline `<svg>` root, or an
+   * `<img>` showing an SVG. `null` when neither, and the element walks like any other.
+   */
+  async svgLayer(el: Element, parent: DOMRect): Promise<SnapNode | null> {
+    if (isSvgRoot(el)) {
+      return await this.walkSvgRoot(el, parent);
+    }
+    if (isImage(el)) {
+      return await svgImageLayer(el, parent);
+    }
+    return null;
+  }
+
+  /**
+   * An inline `<svg>`: its shapes become vector layers placed in the svg's box. What the networks
+   * can't hold (text, filters, masks) rasterizes as the page draws it, like before.
+   */
+  async walkSvgRoot(el: Element, parent: DOMRect): Promise<SnapNode> {
+    const style = styleOf(el);
+    const rect = el.getBoundingClientRect();
+    const vectors = trySvgVectorNodes(el, rect);
+    const fills: Paint[] = [];
+    const background = cssColor(style.backgroundColor);
+    if (background) {
+      fills.push({
+        type: "SOLID",
+        color: { ...background, a: 1 },
+        opacity: background.a,
+      });
+    }
+    if (vectors === null) {
+      const paint = await this.images.paint(inlineSvgSource(el), "FILL");
+      if (paint) {
+        fills.push(paint);
+      } else {
+        this.#warnings.push("an inline SVG could not be rasterized");
+      }
+    }
+    return snapNode({
+      kind: "FRAME",
+      name: layerName(el),
+      ...placement(style, rect, parent, null),
+      fills,
+      stroke: strokeOf(style),
+      layout: null,
+      children: vectors ? [...vectors] : [],
+    });
   }
 
   /** A form control's text, else the element's text and child elements, as layers. */
