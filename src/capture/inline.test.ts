@@ -88,6 +88,32 @@ describe(composeText, () => {
     expect(text.chars).toBe("Line one\nLine two");
   });
 
+  it("keeps the spaces and line feeds of preformatted text", () => {
+    // GIVEN a code block's text, indented and with a blank line, under white-space: pre
+    const items = [
+      { ...onLine("  if (x) {\n    go();\n\n  }\n", 0), whiteSpace: "pre" },
+    ];
+
+    // WHEN composing them
+    const text = composeText(items);
+
+    // THEN every space and line feed stays, but the last line feed draws no line
+    expect(text.chars).toBe("  if (x) {\n    go();\n\n  }");
+  });
+
+  it("keeps line feeds but collapses spaces under pre-line", () => {
+    // GIVEN text with runs of spaces around a line feed under white-space: pre-line
+    const items = [
+      { ...onLine("one   two  \n   three", 0), whiteSpace: "pre-line" },
+    ];
+
+    // WHEN composing them
+    const text = composeText(items);
+
+    // THEN spaces collapse, and the ones next to the line feed go
+    expect(text.chars).toBe("one two\nthree");
+  });
+
   it("records which piece each UTF-16 unit came from", () => {
     // GIVEN a word, a styled word and an emoji, which takes two UTF-16 units
     const items = [onLine("go ", 0), onLine("far", 0), onLine(" 🚀", 0)];

@@ -233,9 +233,16 @@ export const measureLines = (items: readonly InlineItem[]) => {
   });
 };
 
-/** A piece's text and the line of each of its UTF-16 units, or a `<br>`. */
+/**
+ * A piece's text, the line of each of its UTF-16 units and its computed `white-space` (`normal`
+ * when left out), or a `<br>`.
+ */
 export type ComposeItem =
-  | { readonly text: string; readonly lines: UnitLines }
+  | {
+      readonly text: string;
+      readonly lines: UnitLines;
+      readonly whiteSpace?: string;
+    }
   | "break";
 
 /** One text made of several pieces, each UTF-16 unit tagged with the piece it came from. */
@@ -245,10 +252,36 @@ export interface ComposedText {
   readonly owners: readonly number[];
 }
 
+const whiteSpaceRules = (whiteSpace = "normal") => {
+  const keepsBreaks =
+    whiteSpace.startsWith("pre") || whiteSpace === "break-spaces";
+
+  return { keepsBreaks, keepsSpaces: keepsBreaks && whiteSpace !== "pre-line" };
+};
+
+const keptRange = (chars: string, kept: readonly boolean[]) => {
+  const visible = (unit: number) =>
+    kept[unit] === true || !/\s/u.test(chars[unit] ?? "");
+
+  let start = 0;
+  let end = chars.length;
+
+  while (start < end && !visible(start)) {
+    start += 1;
+  }
+
+  while (end > start && !visible(end - 1)) {
+    end -= 1;
+  }
+
+  return { start, end: chars[end - 1] === "\n" ? end - 1 : end };
+};
+
 /**
- * The characters `items` show, as one text: whitespace collapsed as CSS does, and a line break
- * wherever a `<br>` broke the line or the browser wrapped it, so the lines stay as the page drew
- * them even where FigCraft's fonts are narrower or wider.
+ * The characters `items` show, as one text: whitespace collapsed as CSS does (spaces and line
+ * feeds kept where `white-space` preserves them), and a line break wherever a `<br>` broke the
+ * line or the browser wrapped it, so the lines stay as the page drew them even where FigCraft's
+ * fonts are narrower or wider.
  *
  * @param items - Each piece's text and lines, in page order.
  * @returns The text, and which item each of its units came from.
@@ -256,57 +289,84 @@ export interface ComposedText {
 export const composeText = (items: readonly ComposeItem[]) => {
   let chars = "";
   const owners: number[] = [];
+  const kept: boolean[] = [];
   let line: number | null = null;
 
-  const push = (text: string, owner: number) => {
+  const push = (text: string, owner: number, keep: boolean) => {
     chars += text;
     owners.push(...Array.from({ length: text.length }, () => owner));
+    kept.push(...Array.from({ length: text.length }, () => keep));
+  };
+
+  const dropCollapsedSpace = () => {
+    if (chars.endsWith(" ") && kept.at(-1) === false) {
+      chars = chars.slice(0, -1);
+      owners.pop();
+      kept.pop();
+    }
   };
 
   const breakLine = (owner: number) => {
     if (chars.endsWith(" ")) {
       chars = `${chars.slice(0, -1)}\n`;
+      kept[kept.length - 1] = false;
     } else if (chars !== "" && !chars.endsWith("\n")) {
-      push("\n", owner);
+      push("\n", owner, false);
     }
+  };
+
+  const addSpace = (
+    char: string,
+    owner: number,
+    rules: ReturnType<typeof whiteSpaceRules>
+  ) => {
+    if (rules.keepsBreaks && char === "\n") {
+      if (!rules.keepsSpaces) {
+        dropCollapsedSpace();
+      }
+
+      push(char, owner, true);
+      line = null;
+    } else if (rules.keepsSpaces) {
+      push(char, owner, true);
+    } else if (chars !== "" && !chars.endsWith(" ") && !chars.endsWith("\n")) {
+      push(" ", owner, false);
+    }
+  };
+
+  const addVisible = (char: string, owner: number, charLine: number | null) => {
+    if (line !== null && charLine !== null && charLine > line) {
+      breakLine(owner);
+    }
+
+    line = charLine ?? line;
+    push(char, owner, true);
   };
 
   for (const [index, item] of items.entries()) {
     if (item === "break") {
-      if (chars.endsWith(" ")) {
-        chars = chars.slice(0, -1);
-        owners.pop();
-      }
-
-      push("\n", owners.at(-1) ?? index);
+      dropCollapsedSpace();
+      push("\n", owners.at(-1) ?? index, false);
       line = null;
       continue;
     }
+
+    const rules = whiteSpaceRules(item.whiteSpace);
 
     for (let i = 0; i < item.text.length;) {
       const char = String.fromCodePoint(item.text.codePointAt(i) ?? 0);
 
       if (/\s/u.test(char)) {
-        if (chars !== "" && !chars.endsWith(" ") && !chars.endsWith("\n")) {
-          push(" ", index);
-        }
+        addSpace(char, index, rules);
       } else {
-        const charLine = item.lines[i] ?? null;
-
-        if (line !== null && charLine !== null && charLine > line) {
-          breakLine(index);
-        }
-
-        line = charLine ?? line;
-        push(char, index);
+        addVisible(char, index, item.lines[i] ?? null);
       }
 
       i += char.length;
     }
   }
 
-  const start = chars.length - chars.trimStart().length;
-  const end = chars.trimEnd().length;
+  const { start, end } = keptRange(chars, kept);
 
   return {
     chars: chars.slice(start, end),
@@ -520,7 +580,11 @@ export const inlineRun = (
     items.map((item, i) =>
       item === "break"
         ? item
-        : { text: item.node.nodeValue ?? "", lines: lines[i] ?? [] }
+        : {
+            text: item.node.nodeValue ?? "",
+            lines: lines[i] ?? [],
+            whiteSpace: item.style.whiteSpace,
+          }
     )
   );
 
