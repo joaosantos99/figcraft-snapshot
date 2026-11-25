@@ -410,8 +410,8 @@ export const clippedToNothing = (
 
 /**
  * `items` as one run of text in the element at `rect` with computed `style`: its characters, line
- * breaks and styled stretches, placed where the browser drew them. Text on several lines fills the
- * element's content box, as it does on the page. With `ownsElement` (the element holds only this
+ * breaks and styled stretches, placed where the browser drew them, at the box its lines take.
+ * With `ownsElement` (the element holds only this
  * text), the run also takes the content box's height: its line boxes, which is how FigCraft sizes
  * text too, where the glyphs alone are shorter. `null` when nothing was drawn.
  */
@@ -455,20 +455,19 @@ export const inlineRun = (
     (owner) => characterStyleOf(styleAt(owner)),
     characterStyleOf(style)
   );
-  const wraps = text.chars.includes("\n");
-  const left = px(style.borderLeftWidth) + px(style.paddingLeft);
-  const right = px(style.borderRightWidth) + px(style.paddingRight);
   const top = px(style.borderTopWidth) + px(style.paddingTop);
   const bottom = px(style.borderBottomWidth) + px(style.paddingBottom);
   return {
     chars: text.chars,
     box: {
-      x: wraps ? left : box.left - rect.left,
+      x: box.left - rect.left,
       y: ownsElement ? top : box.top - rect.top,
-      w: wraps ? rect.width - left - right : box.width,
+      w: box.width,
       h: ownsElement ? rect.height - top - bottom : box.height,
     },
-    wraps,
+    // Every line the browser drew ends in a line break already: wrapping again in FigCraft's
+    // font, often a little wider than the page's, would only break the lines twice.
+    wraps: false,
     characterStyleIds: runs.ids,
     characterStyles: runs.styles,
   };

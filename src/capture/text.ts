@@ -86,7 +86,7 @@ export interface TextRun {
     readonly w: number;
     readonly h: number;
   };
-  /** Whether it runs over more than one line. */
+  /** Whether FigCraft wraps it to its width, as a `<textarea>` does; else its lines end in breaks. */
   readonly wraps: boolean;
   /** Per UTF-16 unit: 0 for the element's style, else 1 + an index in `characterStyles`. */
   readonly characterStyleIds: readonly number[];
@@ -161,8 +161,8 @@ export const textStyleOf = (
   ...characterStyleOf(style, doc),
   chars: run.chars,
   paragraphs: Math.max(1, run.chars.split("\n").length),
-  // FigCraft may draw the text in a wider font than the page: a single line grows instead of
-  // wrapping, and text on several lines keeps its width and grows taller.
+  // FigCraft may draw the text in a wider font than the page: lines grow instead of wrapping,
+  // and only text FigCraft must wrap itself keeps its width and grows taller.
   autoResize: run.wraps ? "HEIGHT" : "WIDTH_AND_HEIGHT",
   lineHeight: length(style.lineHeight, { value: 100, units: "PERCENT" }),
   alignH: textAlignOf(style.textAlign),
