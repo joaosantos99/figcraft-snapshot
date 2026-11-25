@@ -254,6 +254,10 @@ export const openPicker = async (
         const outcome = await ask(frame);
         delegatingToFrame = false;
 
+        if (listening.signal.aborted) {
+          return;
+        }
+
         if (outcome.kind === "picked") {
           pick(frame, outcome.id);
         } else if (outcome.kind === "up") {
@@ -301,7 +305,7 @@ export const openPicker = async (
     const step = stepForKey(event.key);
 
     if (
-      delegatingToFrame ||
+      (delegatingToFrame && event.key !== "Escape") ||
       (!step && event.key !== "Enter" && event.key !== "Escape")
     ) {
       return;
