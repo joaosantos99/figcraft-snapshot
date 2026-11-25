@@ -39,6 +39,7 @@ describe(flowDirection, () => {
   it("reads stacked blocks as vertical and a line of inline blocks as horizontal", () => {
     // GIVEN two stacked blocks, and two boxes side by side
     const stacked = [snapNode({ y: 0, h: 20 }), snapNode({ y: 30, h: 20 })];
+
     const inline = [
       snapNode({ x: 0, w: 50, h: 20 }),
       snapNode({ x: 60, w: 50, h: 20 }),
@@ -226,6 +227,7 @@ describe(autoLayoutOf, () => {
     const spacers = node.children
       .filter((child) => child.name === "Spacer")
       .map((child) => child.h);
+
     expect(spacers.at(-1)).toBe(4);
   });
 
@@ -261,6 +263,7 @@ describe("autoLayoutOf text", () => {
       h: 20,
       text: SINGLE_LINE,
     });
+
     const node = snapNode({
       w: 293,
       h: 50,

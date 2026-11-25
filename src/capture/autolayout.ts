@@ -7,13 +7,11 @@ import type {
   SnapNode,
 } from "@/src/capture/model";
 
-/** How far apart two edges may be and still count as lined up, in pixels. */
-const EVEN = 0.5;
+const LINED_UP_PX = 0.5;
 
-/** How much the spaces between children may differ and still be one gap (sub-pixel rounding). */
-const EVEN_SPACING = 1;
+const SAME_GAP_PX = 1;
 
-const round2 = (value: number): number => Math.round(value * 100) / 100;
+const round2 = (value: number) => Math.round(value * 100) / 100;
 
 type Direction = FlexLayout["mode"];
 
@@ -22,26 +20,24 @@ interface Span {
   readonly end: number;
 }
 
-const mainSpan = (direction: Direction, node: SnapNode): Span =>
+const mainSpan = (direction: Direction, node: SnapNode) =>
   direction === "HORIZONTAL"
-    ? { start: node.x, end: node.x + node.w }
-    : { start: node.y, end: node.y + node.h };
+    ? ({ start: node.x, end: node.x + node.w } satisfies Span)
+    : ({ start: node.y, end: node.y + node.h } satisfies Span);
 
-const crossSpan = (direction: Direction, node: SnapNode): Span =>
+const crossSpan = (direction: Direction, node: SnapNode) =>
   direction === "HORIZONTAL"
-    ? { start: node.y, end: node.y + node.h }
-    : { start: node.x, end: node.x + node.w };
+    ? ({ start: node.y, end: node.y + node.h } satisfies Span)
+    : ({ start: node.x, end: node.x + node.w } satisfies Span);
 
-/** Whether each child starts where the one before it ends, or later, along `direction`. */
-const inSequence = (
-  direction: Direction,
-  children: readonly SnapNode[]
-): boolean =>
+const inSequence = (direction: Direction, children: readonly SnapNode[]) =>
   children.every((child, i) => {
     const before = children[i - 1];
+
     return (
       before === undefined ||
-      mainSpan(direction, child).start >= mainSpan(direction, before).end - EVEN
+      mainSpan(direction, child).start >=
+        mainSpan(direction, before).end - LINED_UP_PX
     );
   });
 
@@ -49,60 +45,61 @@ const inSequence = (
  * The direction normal flow put `children` in: stacked one under another (block boxes) is
  * vertical, side by side on one line (inline blocks) is horizontal; `null` when it is neither
  * (several rows, floats, overlaps), which auto layout can't place.
+ *
+ * @param children - The layers of one frame, positioned ones ignored.
+ * @returns `VERTICAL`, `HORIZONTAL` or `null`.
  */
-export const flowDirection = (
-  children: readonly SnapNode[]
-): Direction | null => {
+export const flowDirection = (children: readonly SnapNode[]) => {
   const flow = children.filter((child) => !child.positioned);
+
   if (flow.length === 0) {
     return null;
   }
+
   if (inSequence("VERTICAL", flow)) {
     return "VERTICAL";
   }
+
   return inSequence("HORIZONTAL", flow) ? "HORIZONTAL" : null;
 };
 
-/** A vertical or horizontal auto layout with nothing fitted yet. */
-const flowLayout = (mode: Direction, padding: Padding): FlexLayout => ({
-  mode,
-  gap: 0,
-  crossGap: 0,
-  padding,
-  mainAlign: "MIN",
-  crossAlign: "MIN",
-  stretchChildren: false,
-  wrap: false,
-  hug: false,
-});
+const flowLayout = (mode: Direction, padding: Padding) =>
+  ({
+    mode,
+    gap: 0,
+    crossGap: 0,
+    padding,
+    mainAlign: "MIN",
+    crossAlign: "MIN",
+    stretchChildren: false,
+    wrap: false,
+    hug: false,
+  }) satisfies FlexLayout;
 
-/** A transparent layer that holds `size` of space between two children. */
 const spacer = (
   direction: Direction,
   at: number,
   crossStart: number,
   size: number
-): SnapNode =>
+) =>
   direction === "HORIZONTAL"
     ? snapNode({ name: "Spacer", x: at, y: crossStart, w: size, h: 0 })
     : snapNode({ name: "Spacer", x: crossStart, y: at, w: 0, h: size });
 
-/**
- * A transparent frame across the layout holding `child` where the page put it, for a child that
- * sits neither stretched nor where the layout aligns its siblings.
- */
 const holder = (
   direction: Direction,
   child: SnapNode,
   crossStart: number,
   crossSize: number
-): SnapNode => {
+) => {
   const box =
     direction === "HORIZONTAL"
       ? { x: child.x, y: crossStart, w: child.w, h: crossSize }
       : { x: crossStart, y: child.y, w: crossSize, h: child.h };
+
   child.x -= box.x;
   child.y -= box.y;
+
   return snapNode({
     name: child.name,
     ...box,
@@ -113,76 +110,70 @@ const holder = (
 };
 
 interface CrossFit {
-  /** Distance from the layout's cross-axis start (after padding) to the child. */
   readonly before: number;
-  /** Distance from the child to the layout's cross-axis end (before padding). */
   readonly after: number;
 }
 
 const FITS: Readonly<
   Record<"MIN" | "CENTER" | "MAX", (fit: CrossFit) => boolean>
 > = {
-  MIN: ({ before }) => Math.abs(before) <= EVEN,
-  CENTER: ({ before, after }) => Math.abs(before - after) <= 2 * EVEN,
-  MAX: ({ after }) => Math.abs(after) <= EVEN,
+  MIN: ({ before }) => Math.abs(before) <= LINED_UP_PX,
+  CENTER: ({ before, after }) => Math.abs(before - after) <= 2 * LINED_UP_PX,
+  MAX: ({ after }) => Math.abs(after) <= LINED_UP_PX,
 };
 
-/**
- * Text that sizes to its own width: stretching it would fix its width, and in FigCraft's fonts it
- * may need more room than the page gave it.
- */
-const sizesToText = (child: SnapNode): boolean =>
+const sizesToText = (child: SnapNode) =>
   child.text?.autoResize === "WIDTH_AND_HEIGHT";
 
-const fills = (fit: CrossFit): boolean => FITS.MIN(fit) && FITS.MAX(fit);
+const fills = (fit: CrossFit) => FITS.MIN(fit) && FITS.MAX(fit);
 
-/** The alignment most of the children that don't fill the layout sit at; left/top on a tie. */
-const commonAlign = (fits: readonly CrossFit[]): "MIN" | "CENTER" | "MAX" => {
+const commonAlign = (fits: readonly CrossFit[]) => {
   const loose = fits.filter((fit) => !fills(fit));
+
   const count = (align: "MIN" | "CENTER" | "MAX") =>
     loose.filter(FITS[align]).length;
+
   let best: "MIN" | "CENTER" | "MAX" = "MIN";
+
   for (const align of ["CENTER", "MAX"] as const) {
     if (count(align) > count(best)) {
       best = align;
     }
   }
+
   return best;
 };
 
-/** How `fitLayout` decided to place the children. */
 interface Placement {
   readonly direction: Direction;
-  /** Whether one gap spaces them all; else spacers go between them. */
   readonly even: boolean;
   readonly crossStart: number;
   readonly crossSize: number;
-  /** The layout's cross alignment; BASELINE keeps the children as the CSS has them. */
   readonly align: CrossAlign;
   readonly fitOf: (child: SnapNode) => CrossFit;
 }
 
-/** `children` with spacers between them where needed, and each one stretched, aligned or held. */
-const placeChildren = (
-  children: readonly SnapNode[],
-  placement: Placement
-): SnapNode[] => {
+const placeChildren = (children: readonly SnapNode[], placement: Placement) => {
   const { direction, even, crossStart, crossSize, align, fitOf } = placement;
   const placed: SnapNode[] = [];
-  // Where the previous child ends, read before a holder moves it into its own frame.
   let previousEnd: number | undefined;
+
   for (const child of children) {
     if (child.positioned) {
       placed.push(child);
       continue;
     }
+
     const { start, end } = mainSpan(direction, child);
     const space = previousEnd === undefined ? 0 : start - previousEnd;
-    if (!even && space > EVEN) {
+
+    if (!even && space > LINED_UP_PX) {
       placed.push(spacer(direction, start - space, crossStart, round2(space)));
     }
+
     previousEnd = end;
     const fit = fitOf(child);
+
     if (align === "BASELINE") {
       placed.push(child);
     } else if (fills(fit) && !sizesToText(child)) {
@@ -195,67 +186,66 @@ const placeChildren = (
       placed.push(holder(direction, child, crossStart, crossSize));
     }
   }
+
   return placed;
 };
 
-/**
- * Fit `layout` to where the page put `node`'s children, so FigCraft's auto layout places them
- * the same way:
- * - main axis: the padding runs to the first and last child; even spacing is the gap, uneven
- *   spacing (from margins) is held by spacers between the children
- * - cross axis: children that fill it stretch; the layout aligns where most of the rest sit; a
- *   child that sits anywhere else goes in a holder frame that keeps it there
- *
- * Changes `node.children` (spacers, holders) and the children's `stretch`. `null` when the
- * children overlap along the main axis or reach past the frame's ends, which auto layout can't do.
- */
-const fitLayout = (node: SnapNode, layout: FlexLayout): FlexLayout | null => {
+const fitLayout = (node: SnapNode, layout: FlexLayout) => {
   const direction = layout.mode;
   const flow = node.children.filter((child) => !child.positioned);
   const [first] = flow;
   const last = flow.at(-1);
+
   if (first === undefined || last === undefined) {
     return layout;
   }
+
   if (!inSequence(direction, flow)) {
     return null;
   }
+
   const horizontal = direction === "HORIZONTAL";
-  // Measured before placing: a holder moves its child to its own corner.
   const leading = round2(mainSpan(direction, first).start);
+
   const trailing = round2(
     (horizontal ? node.w : node.h) - mainSpan(direction, last).end
   );
-  // Children reaching past the frame's ends would need negative padding.
-  if (leading < -EVEN || trailing < -EVEN) {
+
+  if (leading < -LINED_UP_PX || trailing < -LINED_UP_PX) {
     return null;
   }
+
   const [top, right, bottom, left] = layout.padding;
   const crossStart = horizontal ? top : left;
+
   const crossEnd =
     (horizontal ? node.h : node.w) - (horizontal ? bottom : right);
 
-  // Main axis: one gap when the spacing is even, else spacers.
   const spacing = flow.slice(1).map((child, i) => {
     const before = flow[i];
+
     return before === undefined
       ? 0
       : mainSpan(direction, child).start - mainSpan(direction, before).end;
   });
+
   const even =
     spacing.length === 0 ||
-    Math.max(...spacing) - Math.min(...spacing) <= EVEN_SPACING;
+    Math.max(...spacing) - Math.min(...spacing) <= SAME_GAP_PX;
+
   const gap =
     even && spacing.length > 0
       ? spacing.reduce((sum, value) => sum + value, 0) / spacing.length
       : 0;
 
-  // Cross axis: stretch what fills it, align to where most of the rest sit, hold the others.
-  const fitOf = (child: SnapNode): CrossFit => {
+  const fitOf = (child: SnapNode) => {
     const span = crossSpan(direction, child);
+
     return { before: span.start - crossStart, after: crossEnd - span.end };
   };
+
   const keepCss = layout.crossAlign === "BASELINE";
+
   const align: CrossAlign = keepCss
     ? layout.crossAlign
     : commonAlign(flow.map(fitOf));
@@ -268,6 +258,7 @@ const fitLayout = (node: SnapNode, layout: FlexLayout): FlexLayout | null => {
     align,
     fitOf,
   });
+
   return {
     ...layout,
     gap: round2(gap),
@@ -275,27 +266,44 @@ const fitLayout = (node: SnapNode, layout: FlexLayout): FlexLayout | null => {
       ? [top, trailing, bottom, leading]
       : [leading, right, trailing, left],
     crossAlign: align,
-  };
+  } satisfies FlexLayout;
 };
 
 /**
  * The auto layout for frame `node`: its CSS flex layout fitted to its children, or for any other
  * container the direction normal flow put the children in. Grids and wrapping flex layouts keep
- * their CSS. `null` when auto layout can't place the children as the page did; the frame then
- * keeps them where they are.
+ * their CSS.
+ *
+ * Fitting matches FigCraft's auto layout to where the page put the children. Main axis: the
+ * padding runs to the first and last child; even spacing is the gap, uneven spacing (from
+ * margins) is held by spacer layers between the children. Cross axis: children that fill it
+ * stretch (except text that sizes to its own width, which FigCraft's fonts may make wider); the
+ * layout aligns where most of the rest sit, left/top on a tie; a child that sits anywhere else
+ * goes in a transparent holder frame that keeps it there. A `BASELINE` alignment keeps the
+ * children as the CSS has them.
+ *
+ * @param node - The frame; its `children` gain spacers and holders, and their `stretch` changes.
+ * @param css - The frame's CSS flex or grid layout, `null` for any other display.
+ * @param padding - The frame's padding, for a layout from normal flow.
+ * @returns The fitted layout, or `null` when auto layout can't place the children as the page
+ *   did (they overlap along the main axis or reach past the frame's ends); the frame then keeps
+ *   them where they are.
  */
 export const autoLayoutOf = (
   node: SnapNode,
   css: Layout | null,
   padding: Padding
-): Layout | null => {
+) => {
   if (css?.mode === "GRID" || css?.wrap === true) {
     return css;
   }
+
   if (css !== null) {
     return fitLayout(node, css);
   }
+
   const direction = flowDirection(node.children);
+
   return direction === null
     ? null
     : fitLayout(node, flowLayout(direction, padding));

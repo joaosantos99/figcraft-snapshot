@@ -4,7 +4,7 @@ import { gridSpan, layoutOf, markFlow } from "@/src/capture/layout";
 import type { LayoutStyle } from "@/src/capture/layout";
 import { snapNode } from "@/src/capture/model";
 
-const style = (fields: Partial<LayoutStyle>): LayoutStyle => ({
+const style = (fields: Partial<LayoutStyle>) => ({
   display: "block",
   paddingTop: "1px",
   paddingRight: "2px",

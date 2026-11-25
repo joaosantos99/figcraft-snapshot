@@ -13,21 +13,23 @@ import {
 import type { ClipBoxStyle, ComposeItem } from "@/src/capture/inline";
 import type { CharacterStyle } from "@/src/capture/model";
 
-/** A computed style that clips in `overflow` and has no borders, for the tests below. */
-const clipStyle = (overflow: string): ClipBoxStyle => ({
-  overflowX: overflow,
-  overflowY: overflow,
-  borderTopWidth: "0px",
-  borderRightWidth: "0px",
-  borderBottomWidth: "0px",
-  borderLeftWidth: "0px",
-});
+// A computed style that clips in `overflow` and has no borders, for the tests below.
+const clipStyle = (overflow: string) =>
+  ({
+    overflowX: overflow,
+    overflowY: overflow,
+    borderTopWidth: "0px",
+    borderRightWidth: "0px",
+    borderBottomWidth: "0px",
+    borderLeftWidth: "0px",
+  }) satisfies ClipBoxStyle;
 
-/** A piece whose visible characters all sit on `line`. */
-const onLine = (text: string, line: number): ComposeItem => ({
-  text,
-  lines: Array.from(text, (char) => (/\s/u.test(char) ? null : line)),
-});
+// A piece whose visible characters all sit on `line`.
+const onLine = (text: string, line: number) =>
+  ({
+    text,
+    lines: Array.from(text, (char) => (/\s/u.test(char) ? null : line)),
+  }) satisfies ComposeItem;
 
 const BASE: CharacterStyle = {
   family: "Archivo",
@@ -149,6 +151,7 @@ describe(lineNumberer, () => {
   it("starts a new line under tight leading, where glyph boxes overlap the next line", () => {
     // GIVEN 78px-tall glyph boxes on a 72px line height
     const place = lineNumberer();
+
     const boxes = [
       { top: 0, bottom: 78 },
       { top: 0, bottom: 78 },
@@ -165,6 +168,7 @@ describe(lineNumberer, () => {
   it("keeps a bigger font on the same line", () => {
     // GIVEN 16px text followed by 24px text on the same baseline, which starts higher
     const place = lineNumberer();
+
     const boxes = [
       { top: 10, bottom: 30 },
       { top: 2, bottom: 32 },
