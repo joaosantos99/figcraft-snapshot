@@ -158,6 +158,28 @@ export const strokeFrom = (sides: readonly BorderSide[]): Stroke | null => {
 };
 
 /**
+ * Whether a computed `transform` squashes the box to nothing (`scale(0)`, a 2D determinant of
+ * 0), which pages use to hide things they animate in, like a bag's badge.
+ */
+export const isCollapsed = (transform: string): boolean => {
+  const values = /^matrix(?<three>3d)?\((?<args>[^)]*)\)$/u.exec(
+    transform.trim()
+  );
+  const args = values?.groups?.args
+    ?.split(",")
+    .map((value) => Number.parseFloat(value));
+  if (args === undefined) {
+    return false;
+  }
+  // The x and y columns' terms: a b c d in 2D, m11 m12 m21 m22 in 3D.
+  const [a = 1, b = 0, c = 0, d = 1] =
+    values?.groups?.three === undefined
+      ? args
+      : [args[0], args[1], args[4], args[5]];
+  return Math.abs(a * d - b * c) < 1e-9;
+};
+
+/**
  * Whether a computed `transform` (`none`, `matrix(…)` or `matrix3d(…)`) rotates or skews: the box
  * the browser reports for it is then the straight box around it, and the turn is lost.
  */

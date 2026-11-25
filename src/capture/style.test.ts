@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 import {
   faceStyle,
+  isCollapsed,
   isTurned,
   fontWeightOf,
   radiusOf,
@@ -181,5 +182,23 @@ describe(isTurned, () => {
 
     // THEN only the turn, the skew and the 3D turn count
     expect(turned).toStrictEqual([false, false, false, true, true, true]);
+  });
+});
+
+describe(isCollapsed, () => {
+  it("finds transforms that squash the box to nothing", () => {
+    // GIVEN scale(0), scale(0.5), a 3D scale(0) and no transform
+    const transforms = [
+      "matrix(0, 0, 0, 0, 0, 0)",
+      "matrix(0.5, 0, 0, 0.5, 0, 0)",
+      "matrix3d(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)",
+      "none",
+    ];
+
+    // WHEN asking whether each collapses
+    const collapsed = transforms.map(isCollapsed);
+
+    // THEN only the zero scales do
+    expect(collapsed).toStrictEqual([true, false, true, false]);
   });
 });

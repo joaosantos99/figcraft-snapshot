@@ -51,6 +51,7 @@ import {
   paintOrdered,
 } from "@/src/capture/stacking";
 import {
+  isCollapsed,
   isTurned,
   radiusOf,
   scaleModeOf,
@@ -298,6 +299,7 @@ const isShown = (
   style.display !== "none" &&
   style.visibility !== "hidden" &&
   Number.parseFloat(style.opacity) !== 0 &&
+  !isCollapsed(style.transform) &&
   !clippedAway(style) &&
   // What the element's own style can't tell: `content-visibility: hidden` on a closed
   // `<details>`' content, or a hiding rule of a layer the walk's own checks don't read.
