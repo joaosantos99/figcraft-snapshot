@@ -211,6 +211,38 @@ const isSizeless = (rect: DOMRect): boolean =>
 const clipsOverflow = (style: CSSStyleDeclaration): boolean =>
   style.overflowX !== "visible" || style.overflowY !== "visible";
 
+/** The parts of an element that say whether its layer clips its content. */
+export interface ClipBox {
+  readonly overflowX: string;
+  readonly overflowY: string;
+  readonly scrollWidth: number;
+  readonly scrollHeight: number;
+  readonly clientWidth: number;
+  readonly clientHeight: number;
+}
+
+/**
+ * Whether the layer clips its content: any `overflow` but `visible` (`hidden`, `clip`, `auto`,
+ * `scroll`). A layer clips both ways, so an element clipping one axis only (`overflow-x: clip`)
+ * clips when that hides more than it cuts: less spills past it along the other axis than it hides.
+ */
+export const clipsContent = (box: ClipBox): boolean => {
+  const x = box.overflowX !== "visible";
+  const y = box.overflowY !== "visible";
+  const spillX = Math.max(0, box.scrollWidth - box.clientWidth);
+  const spillY = Math.max(0, box.scrollHeight - box.clientHeight);
+  if (x && y) {
+    return true;
+  }
+  if (x) {
+    return spillY < spillX;
+  }
+  if (y) {
+    return spillX < spillY;
+  }
+  return false;
+};
+
 /**
  * The two properties a hiding `clip` comes from, read off a computed style (`clip` is deprecated,
  * but the screen-reader-only rules that use it still reach the page).
@@ -274,6 +306,7 @@ const isShown = (
 
 /** Where the element's layer goes in its parent's, and how it looks there apart from paint. */
 const placement = (
+  el: Element,
   style: CSSStyleDeclaration,
   rect: DOMRect,
   parent: DOMRect,
@@ -289,7 +322,14 @@ const placement = (
     h: rect.height,
     opacity: Number.isFinite(opacity) ? opacity : 1,
     radius: radiusOf(style, rect.width),
-    clip: [style.overflowX, style.overflowY, style.overflow].includes("hidden"),
+    clip: clipsContent({
+      overflowX: style.overflowX,
+      overflowY: style.overflowY,
+      scrollWidth: el.scrollWidth,
+      scrollHeight: el.scrollHeight,
+      clientWidth: el.clientWidth,
+      clientHeight: el.clientHeight,
+    }),
     positioned,
     ...(positioned ? {} : flexChild(style, parentLayout)),
   };
@@ -336,7 +376,7 @@ const svgImageLayer = async (
   return snapNode({
     kind: "FRAME",
     name: alt === "" ? layerName(el) : alt,
-    ...placement(styleOf(el), rect, parent, null),
+    ...placement(el, styleOf(el), rect, parent, null),
     fills: [],
     stroke: null,
     layout: null,
@@ -547,7 +587,7 @@ class Walker {
     const node = snapNode({
       kind,
       name: layerName(el),
-      ...placement(style, rect, parent, parentLayout),
+      ...placement(el, style, rect, parent, parentLayout),
       fills,
       stroke,
       layout,
@@ -698,7 +738,7 @@ class Walker {
     return snapNode({
       kind: "FRAME",
       name: layerName(el),
-      ...placement(style, rect, parent, null),
+      ...placement(el, style, rect, parent, null),
       fills,
       stroke: strokeOf(style),
       layout: null,

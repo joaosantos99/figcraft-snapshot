@@ -1,7 +1,58 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import type { FrameStyle } from "@/src/capture/walk";
-import { clippedAway, frameFit } from "@/src/capture/walk";
+import type { ClipBox, FrameStyle } from "@/src/capture/walk";
+import { clippedAway, clipsContent, frameFit } from "@/src/capture/walk";
+
+/** A 100×100 box with `overflow-x` and `overflow-y`, whose content reaches `scroll`. */
+const clipBox = (
+  overflowX: string,
+  overflowY: string,
+  scroll?: { readonly w: number; readonly h: number }
+): ClipBox => ({
+  overflowX,
+  overflowY,
+  scrollWidth: scroll?.w ?? 100,
+  scrollHeight: scroll?.h ?? 100,
+  clientWidth: 100,
+  clientHeight: 100,
+});
+
+describe(clipsContent, () => {
+  it("clips for every overflow but visible", () => {
+    // GIVEN boxes hiding, clipping, scrolling and showing their overflow
+    const boxes = ["hidden", "clip", "auto", "scroll", "visible"].map(
+      (overflow) => clipBox(overflow, overflow)
+    );
+
+    // WHEN asking whether each clips
+    const clips = boxes.map(clipsContent);
+
+    // THEN all but the visible one do
+    expect(clips).toStrictEqual([true, true, true, true, false]);
+  });
+
+  it("clips one axis when it hides more than spills along the other", () => {
+    // GIVEN a page's main clipping a wide carousel, 4px of it spilling below
+    const box = clipBox("clip", "visible", { w: 7000, h: 104 });
+
+    // WHEN asking whether it clips
+    const clips = clipsContent(box);
+
+    // THEN it does
+    expect(clips).toBeTruthy();
+  });
+
+  it("leaves one axis unclipped when content spills along the other", () => {
+    // GIVEN a bar clipping sideways with a menu hanging below it
+    const box = clipBox("clip", "visible", { w: 100, h: 400 });
+
+    // WHEN asking whether it clips
+    const clips = clipsContent(box);
+
+    // THEN it doesn't, so the menu stays
+    expect(clips).toBeFalsy();
+  });
+});
 
 describe(frameFit, () => {
   it("sizes an iframe's layer to its whole page and the frame's own edges", () => {
