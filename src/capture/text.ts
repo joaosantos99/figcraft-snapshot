@@ -254,10 +254,18 @@ export const textLayer = (
   });
 };
 
+const spills = (child: SnapNode, node: SnapNode) =>
+  child.x < 0 ||
+  child.y < 0 ||
+  child.x + child.w > node.w + 0.5 ||
+  child.y + child.h > node.h + 0.5;
+
 /**
  * The layer for an element that only holds text, given its text layers as children: the text layer
- * itself when there is one, a frame holding them when there are several (lines split by `<br>`),
- * since text layers can't have children, and `null` when none was laid out.
+ * itself when there is one, taking the element's place, opacity, positioning and paint order; a
+ * frame holding them when there are several (lines split by `<br>`), since text layers can't have
+ * children, or when the element clips text that spills out of it; and `null` when none was laid
+ * out.
  *
  * @param node - The element's layer, its text layers as children; changed in place.
  * @returns The layer to keep, or `null`.
@@ -269,7 +277,7 @@ export const textElementLayer = (node: SnapNode) => {
     return null;
   }
 
-  if (more.length > 0) {
+  if (more.length > 0 || (node.clip && spills(only, node))) {
     node.kind = "FRAME";
 
     return node;
@@ -278,6 +286,9 @@ export const textElementLayer = (node: SnapNode) => {
   only.name = node.name;
   only.x += node.x;
   only.y += node.y;
+  only.opacity *= node.opacity;
+  only.positioned = node.positioned;
+  only.paintOrder = node.paintOrder;
 
   return only;
 };

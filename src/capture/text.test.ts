@@ -30,6 +30,69 @@ describe(textElementLayer, () => {
     });
   });
 
+  it("gives the text layer the element's opacity, positioning and paint order", () => {
+    // GIVEN a half-opaque, absolutely positioned text element raised by its z-index
+    const element = snapNode({
+      kind: "TEXT",
+      name: "badge",
+      opacity: 0.5,
+      positioned: true,
+      paintOrder: 2.5,
+      children: [run("New", 0)],
+    });
+
+    // WHEN settling its layer
+    const layer = textElementLayer(element);
+
+    // THEN the text layer keeps all three
+    expect(layer).toMatchObject({
+      name: "badge",
+      opacity: 0.5,
+      positioned: true,
+      paintOrder: 2.5,
+    });
+  });
+
+  it("keeps a frame around text the element clips", () => {
+    // GIVEN a clipping text element shorter than its one run
+    const element = snapNode({
+      kind: "TEXT",
+      name: "clamped",
+      w: 100,
+      h: 10,
+      clip: true,
+      children: [run("Long text", 0)],
+    });
+
+    // WHEN settling its layer
+    const layer = textElementLayer(element);
+
+    // THEN a clipping frame holds the run
+    expect([layer?.kind, layer?.clip, layer?.children.length]).toStrictEqual([
+      "FRAME",
+      true,
+      1,
+    ]);
+  });
+
+  it("drops the frame of a clipping element whose text fits", () => {
+    // GIVEN a clipping text element taller than its one run
+    const element = snapNode({
+      kind: "TEXT",
+      name: "fits",
+      w: 100,
+      h: 40,
+      clip: true,
+      children: [run("Short", 0)],
+    });
+
+    // WHEN settling its layer
+    const layer = textElementLayer(element);
+
+    // THEN the run is the layer
+    expect(layer?.kind).toBe("TEXT");
+  });
+
   it("holds several runs in a frame, since text layers can't have children", () => {
     // GIVEN a text element whose lines are split by a <br>
     const element = snapNode({
