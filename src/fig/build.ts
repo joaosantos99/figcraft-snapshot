@@ -31,11 +31,12 @@ const figFile = async (
   warnings: readonly string[],
   name: string
 ): Promise<FigFile> => {
+  const { changes, blobs } = nodeChanges(root, name);
   const message = encodeMessage(figSchema(), "Message", {
     type: "NODE_CHANGES",
     sessionID: 0,
-    nodeChanges: nodeChanges(root, name),
-    blobs: [],
+    nodeChanges: changes,
+    blobs: blobs.map((bytes) => ({ bytes: new Uint8Array(bytes) })),
   });
   const canvas = await encodeCanvas(encodeSchema(figSchema()), message);
   return { bytes: figArchive(canvas, images, name), warnings };

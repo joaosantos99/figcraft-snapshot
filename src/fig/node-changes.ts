@@ -18,6 +18,7 @@ import {
 } from "@/src/fig/fields";
 import type { Guid } from "@/src/fig/fields";
 import type { KiwiRecord } from "@/src/fig/kiwi/encode";
+import { encodeNetwork } from "@/src/fig/vector-blob";
 
 /**
  * A guard against runaway trees, not a limit layers should reach: the capture stops at 100 levels
@@ -91,10 +92,13 @@ const strokeFields = (node: SnapNode): KiwiRecord => {
   }
   return {
     strokeWeight: stroke.weight,
-    strokeAlign: "INSIDE",
-    strokeJoin: "MITER",
-    strokeCap: "NONE",
+    strokeAlign: node.kind === "VECTOR" ? "CENTER" : "INSIDE",
+    strokeJoin: stroke.join ?? "MITER",
+    strokeCap: stroke.cap ?? "NONE",
     miterLimit: 4,
+    ...(stroke.dash && stroke.dash.length > 0
+      ? { dashPattern: [...stroke.dash] }
+      : {}),
     ...(stroke.independent && stroke.weights
       ? {
           borderStrokeWeightsIndependent: true,
@@ -293,6 +297,20 @@ const textFields = (node: SnapNode): KiwiRecord => {
   };
 };
 
+/** A vector's editable network: which blob holds it, and the space its coordinates are in. */
+const vectorFields = (node: SnapNode, blobs: Uint8Array[]): KiwiRecord => {
+  if (node.kind !== "VECTOR" || !node.network) {
+    return {};
+  }
+  blobs.push(encodeNetwork(node.network));
+  return {
+    vectorData: {
+      vectorNetworkBlob: blobs.length - 1,
+      normalizedSize: vector(node.network.size.w, node.network.size.h),
+    },
+  };
+};
+
 const documentChange = (name: string): KiwiRecord => ({
   guid: guid(DOCUMENT_SESSION, 0),
   phase: "CREATED",
@@ -331,8 +349,12 @@ const pageChange = (page: Guid): KiwiRecord => ({
 export const nodeChanges = (
   root: SnapNode,
   documentName: string
-): KiwiRecord[] => {
+): {
+  readonly changes: KiwiRecord[];
+  readonly blobs: readonly Uint8Array[];
+} => {
   const changes: KiwiRecord[] = [documentChange(documentName)];
+  const blobs: Uint8Array[] = [];
   let localId = 0;
   const nextGuid = (): Guid => {
     localId += 1;
@@ -381,6 +403,7 @@ export const nodeChanges = (
         : {}),
       ...childFields(node, parent),
       ...textFields(node),
+      ...vectorFields(node, blobs),
     });
 
     const self: Parent = { guid: id, layout, columnIds, rowIds };
@@ -392,5 +415,5 @@ export const nodeChanges = (
   const page = nextGuid();
   changes.push(pageChange(page));
   emit(root, { guid: page, layout: null, columnIds: [], rowIds: [] }, 0, 0);
-  return changes;
+  return { changes, blobs };
 };

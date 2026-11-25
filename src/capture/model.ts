@@ -1,4 +1,4 @@
-import type { Affine } from "@/src/fig/geometry";
+import type { Affine, Point } from "@/src/fig/geometry";
 
 /** A colour with each channel from 0 to 1. */
 export interface Rgba {
@@ -43,6 +43,50 @@ export interface Stroke {
   readonly independent: boolean;
   /** Top, right, bottom and left widths, when all four sides have a border. */
   readonly weights: readonly [number, number, number, number] | null;
+  /** On a vector: the SVG shape's line cap. */
+  readonly cap?: "NONE" | "ROUND" | "SQUARE";
+  /** On a vector: the SVG shape's line join. */
+  readonly join?: "MITER" | "BEVEL" | "ROUND";
+  /** On a vector: the SVG shape's dash pattern, in pixels. */
+  readonly dash?: readonly number[];
+}
+
+/** One filled area of a vector network: its loops' segments, and how they wind. */
+export interface VectorRegion {
+  readonly nonZero: boolean;
+  readonly loops: readonly (readonly number[])[];
+}
+
+/** One point of a vector network. */
+export interface VectorVertex {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** One end of a vector network's segment: the vertex it joins and the tangent there. */
+export interface VectorSegment {
+  readonly a: number;
+  readonly ta: Point;
+  readonly b: number;
+  readonly tb: Point;
+}
+
+/** One filled area of a vector network: its loops' segments, and how they wind. */
+export interface VectorRegion {
+  readonly nonZero: boolean;
+  readonly loops: readonly (readonly number[])[];
+}
+
+/**
+ * The editable shape of a vector layer: vertices, the cubic segments joining them, and the filled
+ * regions the closed loops of segments make. Coordinates are in the space of `size`, which
+ * FigCraft scales onto the layer's box.
+ */
+export interface VectorNetwork {
+  readonly vertices: readonly VectorVertex[];
+  readonly segments: readonly VectorSegment[];
+  readonly regions: readonly VectorRegion[];
+  readonly size: { readonly w: number; readonly h: number };
 }
 
 export interface Radius {
@@ -141,7 +185,7 @@ export interface TextStyle extends CharacterStyle {
   readonly characterStyles: readonly CharacterStyle[];
 }
 
-export type NodeKind = "FRAME" | "TEXT" | "ROUNDED_RECTANGLE";
+export type NodeKind = "FRAME" | "TEXT" | "ROUNDED_RECTANGLE" | "VECTOR";
 
 /** A captured layer, positioned relative to its parent layer. */
 export interface SnapNode {
@@ -169,6 +213,8 @@ export interface SnapNode {
   gridAnchor: GridAnchor | null;
   children: SnapNode[];
   text: TextStyle | null;
+  /** On a VECTOR: the shape's network. */
+  network: VectorNetwork | null;
 }
 
 export const NO_RADIUS: Radius = { tl: 0, tr: 0, br: 0, bl: 0 };
@@ -193,5 +239,6 @@ export const snapNode = (fields: Partial<SnapNode>): SnapNode => ({
   gridAnchor: null,
   children: [],
   text: null,
+  network: null,
   ...fields,
 });

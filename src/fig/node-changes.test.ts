@@ -83,7 +83,7 @@ describe(nodeChanges, () => {
     const root = flexCard();
 
     // WHEN turning it into node changes
-    const changes = nodeChanges(root, "Snapshot");
+    const { changes } = nodeChanges(root, "Snapshot");
 
     // THEN each change has the next guid and names its parent's
     expect(
@@ -117,7 +117,7 @@ describe(nodeChanges, () => {
     const root = flexCard();
 
     // WHEN turning it into node changes
-    const frame = nodeChanges(root, "Snapshot").at(2);
+    const frame = nodeChanges(root, "Snapshot").changes.at(2);
 
     // THEN the stack fields carry its layout
     expect(frame).toMatchObject({
@@ -135,7 +135,7 @@ describe(nodeChanges, () => {
     const root = flexCard();
 
     // WHEN turning it into node changes
-    const text = nodeChanges(root, "Snapshot").at(3);
+    const text = nodeChanges(root, "Snapshot").changes.at(3);
 
     // THEN its fill is its colour and its font is named by family and style
     expect(text).toMatchObject({
@@ -152,7 +152,7 @@ describe(nodeChanges, () => {
     const root = gridOfTwo();
 
     // WHEN turning it into node changes
-    const [first, second] = nodeChanges(root, "Snapshot").slice(3);
+    const [first, second] = nodeChanges(root, "Snapshot").changes.slice(3);
 
     // THEN each child names its column's track id (columns take AUX ids 1 and 2, the row 3)
     expect([
@@ -178,7 +178,7 @@ describe("styled text runs", () => {
     });
 
     // WHEN turning it into node changes
-    const text = nodeChanges(root, "Snapshot").at(2);
+    const text = nodeChanges(root, "Snapshot").changes.at(2);
 
     // THEN the text data carries the ids and the green entry, by id
     expect(text).toMatchObject({
@@ -206,7 +206,7 @@ describe("deep trees", () => {
     }
 
     // WHEN turning it into node changes
-    const changes = nodeChanges(root, "Snapshot");
+    const { changes } = nodeChanges(root, "Snapshot");
 
     // THEN all 150 layers are there, after the document and the page
     expect(changes).toHaveLength(152);
