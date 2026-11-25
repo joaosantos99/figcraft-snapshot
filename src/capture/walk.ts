@@ -20,6 +20,7 @@ import {
   isText,
   styleOf,
 } from "@/src/capture/dom";
+import { holdsFixed, liftedLayer } from "@/src/capture/fixed";
 import { textWidth } from "@/src/capture/fonts";
 import {
   backgroundUrl,
@@ -571,10 +572,28 @@ interface ParentContext {
   readonly depth: number;
 }
 
+interface FixedHolder {
+  readonly depth: number;
+  readonly rect: DOMRect;
+  readonly lifted: SnapNode[];
+}
+
+const isFixedHolder = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  depth: number
+) =>
+  depth === 0 ||
+  el === el.ownerDocument.documentElement ||
+  style.position === "fixed" ||
+  holdsFixed(style);
+
 class Walker {
   readonly images = new ImageStore();
   readonly #warnings: string[] = [];
   readonly #readFrame: ReadFrame | undefined;
+  readonly #holders: FixedHolder[] = [];
+  readonly #opacities: number[] = [];
 
   constructor(readFrame?: ReadFrame) {
     this.#readFrame = readFrame;
@@ -695,6 +714,36 @@ class Walker {
     depth: number,
     parentLayout: Layout | null
   ) {
+    const holder = this.#holders.at(-1);
+    const layer = await this.layerOf(el, parent, depth, parentLayout);
+
+    if (
+      layer === null ||
+      holder === undefined ||
+      holder.depth >= depth - 1 ||
+      styleOf(el).position !== "fixed"
+    ) {
+      return layer;
+    }
+
+    holder.lifted.push(
+      liftedLayer(
+        layer,
+        parent,
+        holder.rect,
+        this.#opacities.slice(holder.depth + 1, depth)
+      )
+    );
+
+    return null;
+  }
+
+  async layerOf(
+    el: Element,
+    parent: DOMRect,
+    depth: number,
+    parentLayout: Layout | null
+  ) {
     const style = styleOf(el);
     const rect = el.getBoundingClientRect();
 
@@ -749,6 +798,8 @@ class Walker {
       stroke,
       layout,
     });
+
+    this.#opacities[depth] = node.opacity;
 
     if (isIframe(el)) {
       await this.walkFrame(el, style, depth, node);
@@ -935,7 +986,22 @@ class Walker {
       }
     }
 
+    if (!isFixedHolder(el, parent.style, parent.depth)) {
+      await this.walkChildren(el, parent, node);
+
+      return;
+    }
+
+    const holder: FixedHolder = {
+      depth: parent.depth,
+      rect: parent.rect,
+      lifted: [],
+    };
+
+    this.#holders.push(holder);
     await this.walkChildren(el, parent, node);
+    this.#holders.pop();
+    node.children.push(...holder.lifted);
   }
 
   async walkChildren(el: Element, parent: ParentContext, node: SnapNode) {

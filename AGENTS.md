@@ -106,7 +106,7 @@ Then walk `doc.pages` with `doc.node(id)`: `node.layout` (auto layout mode), `no
 ## Known limits
 
 - box shadows and blurs aren't exported
-- `z-index` only reorders positioned (absolute, fixed) layers among their siblings: layers in auto layout flow keep page order, which places them, and a layer lifted by a descendant's `z-index` paints above with all of it
+- `z-index` only reorders positioned (absolute, fixed) layers among their siblings: layers in auto layout flow keep page order, which places them, and a layer lifted by a descendant's `z-index` paints above with all of it. `position: fixed` layers move up to the picked element (or the nearest transformed, filtered or contained ancestor, which holds them in the browser too), out of the clips between, and order there by their own `z-index`, even when an ancestor in between starts a stacking context
 - `::before` / `::after` paste only as painted boxes absolutely positioned in a positioned element (dots, badges); their text (`›`, `|`) and boxes in flow are left out. List markers paste only outside the item, as text where the browser draws them
 - an element clipping one axis only (`overflow-x: clip`) clips both ways when less spills along the other axis than it hides, else not at all
 - images that are cross-origin without CORS, or slower than 10 s, are left out; the bar counts each kind of thing left out, not each instance
