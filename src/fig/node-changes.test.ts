@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 import { markFlow } from "@/src/capture/layout";
 import { snapNode } from "@/src/capture/model";
-import type { SnapNode, TextStyle } from "@/src/capture/model";
+import type { TextStyle } from "@/src/capture/model";
 import { guid } from "@/src/fig/fields";
 import { nodeChanges } from "@/src/fig/node-changes";
 
@@ -23,7 +23,7 @@ const TEXT: TextStyle = {
   characterStyles: [],
 };
 
-const flexCard = (): SnapNode => {
+const flexCard = () => {
   const root = snapNode({
     name: "card",
     w: 200,
@@ -51,11 +51,13 @@ const flexCard = (): SnapNode => {
       }),
     ],
   });
+
   markFlow(root, null);
+
   return root;
 };
 
-const gridOfTwo = (): SnapNode => {
+const gridOfTwo = () => {
   const root = snapNode({
     name: "grid",
     w: 210,
@@ -73,7 +75,9 @@ const gridOfTwo = (): SnapNode => {
       snapNode({ name: "b", x: 110, w: 100, h: 50 }),
     ],
   });
+
   markFlow(root, null);
+
   return root;
 };
 
@@ -167,6 +171,7 @@ describe("styled text runs", () => {
   it("writes each unit's style id and a table entry per style", () => {
     // GIVEN a text layer whose last word is green
     const green = { ...TEXT, color: { r: 0, g: 0.5, b: 0.3, a: 1 } };
+
     const root = snapNode({
       kind: "TEXT",
       text: {
@@ -201,6 +206,7 @@ describe("deep trees", () => {
   it("emits every layer of a tree deeper than the capture's own limit", () => {
     // GIVEN 150 frames nested one in another, as holder frames can deepen a 100-level capture
     let root = snapNode({ name: "leaf" });
+
     for (let level = 0; level < 149; level += 1) {
       root = snapNode({ name: `level ${level}`, children: [root] });
     }

@@ -2,22 +2,25 @@ import { describe, expect, it } from "@effect/vitest";
 
 import { encodeCanvas } from "@/src/fig/canvas";
 
-const inflateRaw = async (bytes: Uint8Array): Promise<Uint8Array> => {
+const inflateRaw = async (bytes: Uint8Array) => {
   const stream = new Blob([new Uint8Array(bytes)])
     .stream()
     .pipeThrough(new DecompressionStream("deflate-raw"));
+
   return new Uint8Array(await new Response(stream).arrayBuffer());
 };
 
-/** The length-prefixed chunks after the 12-byte header. */
-const chunks = (canvas: Uint8Array): Uint8Array[] => {
+// The length-prefixed chunks after the 12-byte header.
+const chunks = (canvas: Uint8Array) => {
   const view = new DataView(canvas.buffer);
   const out: Uint8Array[] = [];
+
   for (let at = 12; at < canvas.length;) {
     const length = view.getUint32(at, true);
     out.push(canvas.subarray(at + 4, at + 4 + length));
     at += 4 + length;
   }
+
   return out;
 };
 

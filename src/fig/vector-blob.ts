@@ -8,36 +8,48 @@ import type { VectorNetwork } from "@/src/capture/model";
  * tangent; each region its style id (0) shifted left once with the winding rule in the low bit
  * (set: non-zero), a loop count, and per loop a segment count and the segment indices. Positions
  * are in the space of `vectorData.normalizedSize`.
+ *
+ * @param network - the vertices, segments and regions of a vector layer
+ * @returns the blob's bytes
  */
-export const encodeNetwork = (network: VectorNetwork): Uint8Array => {
+export const encodeNetwork = (network: VectorNetwork) => {
   let size = 12;
+
   for (const region of network.regions) {
     size += 8;
+
     for (const loop of region.loops) {
       size += 4 + loop.length * 4;
     }
   }
+
   const out = new Uint8Array(
     size + network.vertices.length * 12 + network.segments.length * 28
   );
+
   const view = new DataView(out.buffer);
   let at = 0;
-  const u32 = (value: number): void => {
+
+  const u32 = (value: number) => {
     view.setUint32(at, value, true);
     at += 4;
   };
-  const f32 = (value: number): void => {
+
+  const f32 = (value: number) => {
     view.setFloat32(at, value, true);
     at += 4;
   };
+
   u32(network.vertices.length);
   u32(network.segments.length);
   u32(network.regions.length);
+
   for (const vertex of network.vertices) {
     u32(0);
     f32(vertex.x);
     f32(vertex.y);
   }
+
   for (const segment of network.segments) {
     u32(0);
     u32(segment.a);
@@ -47,15 +59,19 @@ export const encodeNetwork = (network: VectorNetwork): Uint8Array => {
     f32(segment.tb[0]);
     f32(segment.tb[1]);
   }
+
   for (const region of network.regions) {
     u32(region.nonZero ? 1 : 0);
     u32(region.loops.length);
+
     for (const loop of region.loops) {
       u32(loop.length);
+
       for (const index of loop) {
         u32(index);
       }
     }
   }
+
   return out;
 };

@@ -8,13 +8,11 @@ import {
 
 // Mirrors figcraft's `design_clipboard_buffer`: the bytes between the first open marker and the
 // close marker after it.
-const readCanvas = (html: string): string | undefined => {
+const readCanvas = (html: string) => {
   const start = html.indexOf(CLIP_OPEN);
-  if (start === -1) {
-    return undefined;
-  }
   const from = start + CLIP_OPEN.length;
-  const end = html.indexOf(CLIP_CLOSE, from);
+  const end = start === -1 ? -1 : html.indexOf(CLIP_CLOSE, from);
+
   return end === -1 ? undefined : html.slice(from, end);
 };
 

@@ -20,14 +20,15 @@ import type { Guid } from "@/src/fig/fields";
 import type { KiwiRecord } from "@/src/fig/kiwi/encode";
 import { encodeNetwork } from "@/src/fig/vector-blob";
 
-/**
- * A guard against runaway trees, not a limit layers should reach: the capture stops at 100 levels
- * (and says so), and the frames auto layout adds hold at most one more level per level.
- */
 const MAX_DEPTH = 250;
 const MAX_CHARACTERS = 100_000;
 
-/** The parent a layer is emitted into: its auto layout, and its grid tracks' ids. */
+const EXPORTER_TEXT_LAYOUT_VERSIONS = {
+  textUserLayoutVersion: 5,
+  textExplicitLayoutVersion: 1,
+  textBidiVersion: 1,
+} as const;
+
 interface Parent {
   readonly guid: Guid;
   readonly layout: Layout | null;
@@ -35,19 +36,21 @@ interface Parent {
   readonly rowIds: readonly Guid[];
 }
 
-const hexBytes = (hex: string): Uint8Array =>
+const hexBytes = (hex: string) =>
   Uint8Array.from({ length: hex.length / 2 }, (_, i) =>
     Number.parseInt(hex.slice(2 * i, 2 * i + 2), 16)
   );
 
-const solid = (rgba: Rgba): Paint => ({
-  type: "SOLID",
-  color: rgba,
-  opacity: rgba.a,
-});
+const solid = (rgba: Rgba) =>
+  ({
+    type: "SOLID",
+    color: rgba,
+    opacity: rgba.a,
+  }) satisfies Paint;
 
-const paintFields = (paint: Paint): KiwiRecord => {
+const paintFields = (paint: Paint) => {
   const base = { visible: true, blendMode: "NORMAL", type: paint.type };
+
   switch (paint.type) {
     case "SOLID": {
       return {
@@ -56,6 +59,7 @@ const paintFields = (paint: Paint): KiwiRecord => {
         opacity: paint.opacity,
       };
     }
+
     case "GRADIENT_LINEAR":
     case "GRADIENT_RADIAL": {
       return {
@@ -68,6 +72,7 @@ const paintFields = (paint: Paint): KiwiRecord => {
         opacity: 1,
       };
     }
+
     case "IMAGE": {
       return {
         ...base,
@@ -75,60 +80,69 @@ const paintFields = (paint: Paint): KiwiRecord => {
         imageScaleMode: paint.scaleMode,
         rotation: 0,
         scale: paint.scale ?? 1,
-        ...(paint.transform ? { transform: matrix(paint.transform) } : {}),
+        transform: paint.transform ? matrix(paint.transform) : undefined,
         opacity: 1,
       };
     }
+
     default: {
       return base;
     }
   }
 };
 
-const strokeFields = (node: SnapNode): KiwiRecord => {
+const strokeFields = (node: SnapNode) => {
   const { stroke } = node;
+
   if (!stroke) {
     return {};
   }
-  return {
+
+  const uniform = {
     strokeWeight: stroke.weight,
     strokeAlign: node.kind === "VECTOR" ? "CENTER" : "INSIDE",
     strokeJoin: stroke.join ?? "MITER",
     strokeCap: stroke.cap ?? "NONE",
     miterLimit: 4,
-    ...(stroke.dash && stroke.dash.length > 0
-      ? { dashPattern: [...stroke.dash] }
-      : {}),
-    ...(stroke.independent && stroke.weights
-      ? {
-          borderStrokeWeightsIndependent: true,
-          borderTopWeight: stroke.weights[0],
-          borderRightWeight: stroke.weights[1],
-          borderBottomWeight: stroke.weights[2],
-          borderLeftWeight: stroke.weights[3],
-        }
-      : {}),
+    dashPattern:
+      stroke.dash && stroke.dash.length > 0 ? [...stroke.dash] : undefined,
+  };
+
+  if (!stroke.independent || !stroke.weights) {
+    return uniform;
+  }
+
+  return {
+    ...uniform,
+    borderStrokeWeightsIndependent: true,
+    borderTopWeight: stroke.weights[0],
+    borderRightWeight: stroke.weights[1],
+    borderBottomWeight: stroke.weights[2],
+    borderLeftWeight: stroke.weights[3],
   };
 };
 
-const cornerFields = (node: SnapNode): KiwiRecord => {
+const cornerFields = (node: SnapNode) => {
   const { tl, tr, br, bl } = node.radius;
   const rounded = tl !== 0 || tr !== 0 || br !== 0 || bl !== 0;
+
   if (node.kind === "FRAME" && !rounded) {
     return {};
   }
+
   const independent = tl !== tr || tl !== br || tl !== bl;
+
+  if (!independent) {
+    return { cornerRadius: tl };
+  }
+
   return {
     cornerRadius: tl,
-    ...(independent
-      ? {
-          rectangleCornerRadiiIndependent: true,
-          rectangleTopLeftCornerRadius: tl,
-          rectangleTopRightCornerRadius: tr,
-          rectangleBottomRightCornerRadius: br,
-          rectangleBottomLeftCornerRadius: bl,
-        }
-      : {}),
+    rectangleCornerRadiiIndependent: true,
+    rectangleTopLeftCornerRadius: tl,
+    rectangleTopRightCornerRadius: tr,
+    rectangleBottomRightCornerRadius: br,
+    rectangleBottomLeftCornerRadius: bl,
   };
 };
 
@@ -137,13 +151,13 @@ const trackSize = (px: number) => ({
   maxSizing: { type: "FIXED", value: px },
 });
 
-/** Hands out grid track ids in the AUX guid session. */
 class TrackIds {
   #next = 0;
 
-  take(count: number): Guid[] {
+  take(count: number) {
     return Array.from({ length: count }, () => {
       this.#next += 1;
+
       return guid(AUX, this.#next);
     });
   }
@@ -153,9 +167,10 @@ const autoLayoutFields = (
   layout: Layout,
   columnIds: readonly Guid[],
   rowIds: readonly Guid[]
-): KiwiRecord => {
+) => {
   const [top, right, bottom, left] = layout.padding;
   const flex = layout.mode === "GRID" ? null : layout;
+
   const common = {
     stackMode: layout.mode,
     stackWrap: flex?.wrap === true ? "WRAP" : "NO_WRAP",
@@ -170,6 +185,7 @@ const autoLayoutFields = (
     bordersTakeSpace: false,
     stackReverseZIndex: false,
   };
+
   if (layout.mode !== "GRID") {
     return {
       ...common,
@@ -178,6 +194,7 @@ const autoLayoutFields = (
       stackCounterAlignContent: "AUTO",
     };
   }
+
   return {
     ...common,
     gridColumnGap: layout.gap,
@@ -203,43 +220,46 @@ const autoLayoutFields = (
   };
 };
 
-/** How a layer sits in its parent's auto layout. */
-const childFields = (node: SnapNode, parent: Parent): KiwiRecord => {
+const childFields = (node: SnapNode, parent: Parent) => {
   const { layout } = parent;
+
   if (layout === null) {
     return {};
   }
+
   if (!node.flow) {
     return { stackPositioning: "ABSOLUTE" };
   }
+
   if (layout.mode !== "GRID") {
     return {
-      ...(node.grow ? { stackChildPrimaryGrow: 1 } : {}),
-      ...(node.stretch ? { stackChildAlignSelf: "STRETCH" } : {}),
+      stackChildPrimaryGrow: node.grow ? 1 : undefined,
+      stackChildAlignSelf: node.stretch ? "STRETCH" : undefined,
     };
   }
+
   const anchor = node.gridAnchor;
+
   if (!anchor) {
     return {};
   }
+
   const column = parent.columnIds[anchor.col.index];
   const row = parent.rowIds[anchor.row.index];
+
   return {
-    ...(column ? { gridColumnAnchor: column } : {}),
-    ...(row ? { gridRowAnchor: row } : {}),
-    ...(anchor.col.span > 1 ? { gridColumnSpan: anchor.col.span } : {}),
-    ...(anchor.row.span > 1 ? { gridRowSpan: anchor.row.span } : {}),
+    gridColumnAnchor: column,
+    gridRowAnchor: row,
+    gridColumnSpan: anchor.col.span > 1 ? anchor.col.span : undefined,
+    gridRowSpan: anchor.row.span > 1 ? anchor.row.span : undefined,
   };
 };
 
-/**
- * The text's styled stretches: a style id per UTF-16 unit, and a table entry per id with the
- * fields that style sets. Nothing when all of it has the layer's style.
- */
-const styledRuns = (text: TextStyle): KiwiRecord => {
+const styledRuns = (text: TextStyle) => {
   if (text.characterStyleIds.length === 0) {
     return {};
   }
+
   return {
     characterStyleIDs: text.characterStyleIds.slice(0, MAX_CHARACTERS),
     styleOverrideTable: text.characterStyles.map((style, i) => ({
@@ -254,11 +274,13 @@ const styledRuns = (text: TextStyle): KiwiRecord => {
   };
 };
 
-const textFields = (node: SnapNode): KiwiRecord => {
+const textFields = (node: SnapNode) => {
   const { text } = node;
+
   if (node.kind !== "TEXT" || !text) {
     return {};
   }
+
   return {
     fontName: { family: text.family, style: text.style, postscript: "" },
     fontSize: text.size,
@@ -276,10 +298,7 @@ const textFields = (node: SnapNode): KiwiRecord => {
     fontVariantCommonLigatures: true,
     fontVariantContextualLigatures: true,
     fontVersion: "",
-    // The layout versions FigCraft's exporter writes.
-    textUserLayoutVersion: 5,
-    textExplicitLayoutVersion: 1,
-    textBidiVersion: 1,
+    ...EXPORTER_TEXT_LAYOUT_VERSIONS,
     textTracking: 0,
     emojiImageSet: "APPLE",
     textData: {
@@ -297,12 +316,13 @@ const textFields = (node: SnapNode): KiwiRecord => {
   };
 };
 
-/** A vector's editable network: which blob holds it, and the space its coordinates are in. */
-const vectorFields = (node: SnapNode, blobs: Uint8Array[]): KiwiRecord => {
+const vectorFields = (node: SnapNode, blobs: Uint8Array[]) => {
   if (node.kind !== "VECTOR" || !node.network) {
     return {};
   }
+
   blobs.push(encodeNetwork(node.network));
+
   return {
     vectorData: {
       vectorNetworkBlob: blobs.length - 1,
@@ -311,7 +331,28 @@ const vectorFields = (node: SnapNode, blobs: Uint8Array[]): KiwiRecord => {
   };
 };
 
-const documentChange = (name: string): KiwiRecord => ({
+const frameFields = (
+  node: SnapNode,
+  columnIds: readonly Guid[],
+  rowIds: readonly Guid[]
+) => {
+  if (node.kind !== "FRAME") {
+    return {};
+  }
+
+  const clipping = { frameMaskDisabled: !node.clip };
+
+  if (!node.layout) {
+    return clipping;
+  }
+
+  return {
+    ...clipping,
+    ...autoLayoutFields(node.layout, columnIds, rowIds),
+  };
+};
+
+const documentChange = (name: string) => ({
   guid: guid(DOCUMENT_SESSION, 0),
   phase: "CREATED",
   type: "DOCUMENT",
@@ -325,7 +366,7 @@ const documentChange = (name: string): KiwiRecord => ({
   documentColorProfile: "SRGB",
 });
 
-const pageChange = (page: Guid): KiwiRecord => ({
+const pageChange = (page: Guid) => ({
   guid: page,
   phase: "CREATED",
   parentIndex: { guid: guid(DOCUMENT_SESSION, 0), position: position(0) },
@@ -344,22 +385,26 @@ const pageChange = (page: Guid): KiwiRecord => ({
 
 /**
  * The node changes for a `.fig` holding `root`: the document, one page, then every layer, parents
- * first, each naming its parent and its place among its siblings.
+ * first, each naming its parent and its place among its siblings. Layers deeper than 250 levels
+ * are left out, a guard against runaway trees rather than a limit layers should reach: the capture
+ * stops at 100 levels (and says so), and the frames auto layout adds hold at most one more level
+ * per level.
+ *
+ * @param root - the captured layer tree
+ * @param documentName - the document's name
+ * @returns the node changes, and the vector network blobs they point into
  */
-export const nodeChanges = (
-  root: SnapNode,
-  documentName: string
-): {
-  readonly changes: KiwiRecord[];
-  readonly blobs: readonly Uint8Array[];
-} => {
+export const nodeChanges = (root: SnapNode, documentName: string) => {
   const changes: KiwiRecord[] = [documentChange(documentName)];
   const blobs: Uint8Array[] = [];
   let localId = 0;
-  const nextGuid = (): Guid => {
+
+  const nextGuid = () => {
     localId += 1;
+
     return guid(LAYERS, localId);
   };
+
   const tracks = new TrackIds();
 
   const emit = (
@@ -367,15 +412,17 @@ export const nodeChanges = (
     parent: Parent,
     index: number,
     depth: number
-  ): void => {
+  ) => {
     if (depth > MAX_DEPTH) {
       return;
     }
+
     const id = nextGuid();
     const { layout } = node;
     const isGrid = node.kind === "FRAME" && layout?.mode === "GRID";
     const columnIds = isGrid ? tracks.take(layout.cols.length) : [];
     const rowIds = isGrid ? tracks.take(layout.rows.length) : [];
+
     const fills =
       node.kind === "TEXT" && node.text ? [solid(node.text.color)] : node.fills;
 
@@ -397,16 +444,14 @@ export const nodeChanges = (
       ...cornerFields(node),
       horizontalConstraint: "MIN",
       verticalConstraint: "MIN",
-      ...(node.kind === "FRAME" ? { frameMaskDisabled: !node.clip } : {}),
-      ...(node.kind === "FRAME" && layout
-        ? autoLayoutFields(layout, columnIds, rowIds)
-        : {}),
+      ...frameFields(node, columnIds, rowIds),
       ...childFields(node, parent),
       ...textFields(node),
       ...vectorFields(node, blobs),
     });
 
     const self: Parent = { guid: id, layout, columnIds, rowIds };
+
     for (const [i, child] of node.children.entries()) {
       emit(child, self, i, depth + 1);
     }
@@ -415,5 +460,6 @@ export const nodeChanges = (
   const page = nextGuid();
   changes.push(pageChange(page));
   emit(root, { guid: page, layout: null, columnIds: [], rowIds: [] }, 0, 0);
+
   return { changes, blobs };
 };

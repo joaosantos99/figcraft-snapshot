@@ -3,57 +3,56 @@ import { describe, expect, it } from "vitest";
 import type { VectorNetwork } from "@/src/capture/model";
 import { encodeNetwork } from "@/src/fig/vector-blob";
 
-/** The decoder FigCraft's importer uses (`crates/format/src/fig/network.rs`), to check the bytes. */
-const decode = (
-  bytes: Uint8Array
-): {
-  vertices: { style: number; x: number; y: number }[];
-  segments: {
-    style: number;
-    a: number;
-    ta: [number, number];
-    b: number;
-    tb: [number, number];
-  }[];
-  regions: { style: number; nonZero: boolean; loops: number[][] }[];
-} => {
+// The decoder FigCraft's importer uses (`crates/format/src/fig/network.rs`), to check the bytes.
+const decode = (bytes: Uint8Array) => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let at = 0;
-  const u32 = (): number => {
+
+  const u32 = () => {
     const value = view.getUint32(at, true);
     at += 4;
+
     return value;
   };
-  const f32 = (): number => {
+
+  const f32 = () => {
     const value = view.getFloat32(at, true);
     at += 4;
+
     return value;
   };
+
   const counts = [u32(), u32(), u32()];
   const [vertexCount, segmentCount, regionCount] = counts;
+
   const vertices = Array.from({ length: vertexCount ?? 0 }, () => ({
     style: u32(),
     x: f32(),
     y: f32(),
   }));
+
   const segments = Array.from({ length: segmentCount ?? 0 }, () => ({
     style: u32(),
     a: u32(),
-    ta: [f32(), f32()] as [number, number],
+    ta: [f32(), f32()] satisfies [number, number],
     b: u32(),
-    tb: [f32(), f32()] as [number, number],
+    tb: [f32(), f32()] satisfies [number, number],
   }));
+
   const regions = Array.from({ length: regionCount ?? 0 }, () => {
     const styleAndWinding = u32();
+
     const loops = Array.from({ length: u32() }, () =>
       Array.from({ length: u32() }, () => u32())
     );
+
     return {
       style: styleAndWinding >> 1,
       nonZero: (styleAndWinding & 1) === 1,
       loops,
     };
   });
+
   return { vertices, segments, regions };
 };
 
@@ -74,6 +73,7 @@ describe(encodeNetwork, () => {
       regions: [{ nonZero: true, loops: [[0, 1, 2]] }],
       size: { w: 10, h: 8 },
     };
+
     // WHEN it is encoded and decoded again
     const decoded = decode(encodeNetwork(network));
     // THEN the same vertices, segments and region come back
@@ -100,6 +100,7 @@ describe(encodeNetwork, () => {
       regions: [{ nonZero: false, loops: [[]] }],
       size: { w: 1, h: 1 },
     };
+
     // WHEN it is encoded
     const bytes = encodeNetwork(network);
     // THEN the region word is 0 (style 0, winding bit clear) and vertex styles are 0
@@ -116,6 +117,7 @@ describe(encodeNetwork, () => {
       regions: [],
       size: { w: 0, h: 0 },
     });
+
     // THEN twelve bytes, all zero
     expect(bytes).toHaveLength(12);
     expect(bytes.every((byte) => byte === 0)).toBeTruthy();

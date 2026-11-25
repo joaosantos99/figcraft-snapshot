@@ -5,6 +5,11 @@
 export const CLIP_OPEN = "(figma)";
 export const CLIP_CLOSE = "(/figma)";
 
-/** Clipboard `text/html` carrying `canvas` (base64 `.fig` canvas bytes) for FigCraft to paste. */
-export const designClipboardHtml = (canvas: string): string =>
+/**
+ * Clipboard `text/html` carrying a `.fig` canvas for FigCraft to paste.
+ *
+ * @param canvas - the `.fig` file's bytes in base64
+ * @returns the HTML to write as `text/html`
+ */
+export const designClipboardHtml = (canvas: string) =>
   `<meta charset="utf-8"><span data-buffer="<!--${CLIP_OPEN}${canvas}${CLIP_CLOSE}-->"></span>`;
