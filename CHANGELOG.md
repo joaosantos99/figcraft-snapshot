@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.3.1...v0.4.0) (2026-11-29)
+
+
+### Features
+
+* add the firefox add-on id and declare no data collection ([82839a0](https://github.com/joaosantos99/figcraft-snapshot/commit/82839a0456b714b2c7f33cb8624211635670fd71))
+
+
+### Bug Fixes
+
+* capture videos, svg file styles and object-fit, and count blank canvases as left out ([e044a3c](https://github.com/joaosantos99/figcraft-snapshot/commit/e044a3cf161d24a60105ee729957126b0b9936ac))
+* draw text, padding, gaps, radii and borders at the size css zoom and scale draw them ([351ec9a](https://github.com/joaosantos99/figcraft-snapshot/commit/351ec9a767df32ce41ae95750b363825dd2e9712))
+* export blend modes, ring shadows, the page colour and empty wrappers' paint order ([cfc7423](https://github.com/joaosantos99/figcraft-snapshot/commit/cfc7423a4d0d5529b7fb51fa2c3840593f3179bc))
+* keep transparent gradient stops and place gradients by background size and position ([c8c19fd](https://github.com/joaosantos99/figcraft-snapshot/commit/c8c19fd445051f8d0f6ba94396a1d3ac6d5101a1))
+* paint every background layer, inline svg urls, mask-image icons and svg fonts and borders ([757b131](https://github.com/joaosantos99/figcraft-snapshot/commit/757b1316c1b5fd34fd7c2bbdfecf5ec2abd6670c))
+* paste gradient text, text fill colours, hover-only underlines and input button labels ([ea27223](https://github.com/joaosantos99/figcraft-snapshot/commit/ea2722370b86923c27ed20a3697fea2334d3f274))
+* place text as the page draws it after inline boxes, at run edges and in form fields ([33d62ff](https://github.com/joaosantos99/figcraft-snapshot/commit/33d62ffc6274694ae76b4ba51d78b0879c411fd8))
+* round corners whose radii overflow the box, like rounded-full pills ([53a6e55](https://github.com/joaosantos99/figcraft-snapshot/commit/53a6e554e1b2a222ed86a1d25144389a3743a0fc))
+
 ## [0.3.1](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.3.0...v0.3.1) (2026-11-25)
 
 
