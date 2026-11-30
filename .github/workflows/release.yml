@@ -1,7 +1,8 @@
 name: Release
 
 # Run by hand (Actions → Release → Run workflow), not on every push to main: once to open or update
-# the release PR, and again after merging it to tag the release and attach the zips.
+# the release PR, and again after merging it to tag the release, attach the zips and submit to the
+# Chrome Web Store.
 on:
   workflow_dispatch:
 
@@ -24,10 +25,17 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
 
   # A release made with GITHUB_TOKEN doesn't trigger other workflows, so the zips are built here.
+  # Then the Chrome zip goes to the Chrome Web Store (API v2, with a service account), submitted for
+  # review and published once approved. Without the service account secrets, that step is skipped.
   zip:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
+    env:
+      CHROME_API_VERSION: v2
+      CHROME_EXTENSION_ID: ceccdbmgbhehpcnkmnkgaccibcdefhei
+      CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+      CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL: ${{ secrets.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL }}
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -40,3 +48,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
+      # The key is the JSON file's `private_key`; `printf %b` turns its `\n`s into line breaks.
+      - name: Submit to the Chrome Web Store
+        if: env.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL != ''
+        run: |
+          CHROME_SERVICE_ACCOUNT_PRIVATE_KEY="$(printf '%b' "$PRIVATE_KEY")" \
+            bunx wxt submit --chrome-zip ".output/figcraft-snapshot-$(jq -r .version package.json)-chrome.zip"
+        env:
+          PRIVATE_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY }}

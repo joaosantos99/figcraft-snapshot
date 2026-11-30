@@ -12,7 +12,7 @@ Notes for anyone (human or agent) working on this repository.
 - Vitest with `@effect/vitest`, happy-dom for DOM tests
 - [Ultracite](https://ultracite.ai) on oxlint (type-aware) and oxfmt, with the opt-in `anti-slop`, `landmines` and TSDoc presets
 - bun; lefthook runs `ultracite fix` on pre-commit and commitlint on commit-msg
-- release-please for versions, `CHANGELOG.md` and GitHub Releases. The Release workflow runs only by hand (Actions → Release → Run workflow): once to open or update the release PR, and again after merging it to tag the release and attach the zips. It opens its PR with the `RELEASE_PLEASE_TOKEN` secret (a fine-grained PAT, contents and pull requests write) so CI runs on it
+- release-please for versions, `CHANGELOG.md` and GitHub Releases. The Release workflow runs only by hand (Actions → Release → Run workflow): once to open or update the release PR, and again after merging it to tag the release, attach the zips and submit the Chrome zip to the Chrome Web Store (`wxt submit`, API v2: v1.1 stopped working in October 2026), published once review approves it. The store step needs the `CHROME_PUBLISHER_ID`, `CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL` and `CHROME_SERVICE_ACCOUNT_PRIVATE_KEY` secrets (a service account added in the developer dashboard) and is skipped without them. It opens its PR with the `RELEASE_PLEASE_TOKEN` secret (a fine-grained PAT, contents and pull requests write) so CI runs on it
 
 ## Commands
 
