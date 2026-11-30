@@ -32,17 +32,35 @@ export const stepForKey = (key: string) =>
 export const isPickable = (el: Element) =>
   el !== el.ownerDocument.documentElement && el !== el.ownerDocument.body;
 
+/** The parts of a key press the shortcuts look at. */
+export type ShortcutPress = Pick<
+  KeyboardEvent,
+  "key" | "metaKey" | "ctrlKey" | "shiftKey"
+>;
+
 /**
  * Whether a key press is the whole-page shortcut: ⌘↵ on Apple platforms, Ctrl+↵ elsewhere.
  *
  * @param event - The key press.
  * @param apple - Whether the platform is Apple's.
- * @returns Whether it is Enter with the platform's modifier.
+ * @returns Whether it is Enter with the platform's modifier, without Shift.
  */
-export const isWholePageShortcut = (
-  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey">,
-  apple: boolean
-) => event.key === "Enter" && (apple ? event.metaKey : event.ctrlKey);
+export const isWholePageShortcut = (event: ShortcutPress, apple: boolean) =>
+  event.key === "Enter" &&
+  !event.shiftKey &&
+  (apple ? event.metaKey : event.ctrlKey);
+
+/**
+ * Whether a key press is the whole-site shortcut: ⌘⇧↵ on Apple platforms, Ctrl+Shift+↵ elsewhere.
+ *
+ * @param event - The key press.
+ * @param apple - Whether the platform is Apple's.
+ * @returns Whether it is Enter with Shift and the platform's modifier.
+ */
+export const isWholeSiteShortcut = (event: ShortcutPress, apple: boolean) =>
+  event.key === "Enter" &&
+  event.shiftKey &&
+  (apple ? event.metaKey : event.ctrlKey);
 
 /**
  * Whether `el` stands for the whole page.

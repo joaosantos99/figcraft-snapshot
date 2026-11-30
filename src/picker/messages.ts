@@ -25,11 +25,30 @@ export const pasteShortcut = (userAgent: string) =>
 export const wholePageShortcut = (userAgent: string) =>
   isApple(userAgent) ? "⌘↵" : "Ctrl+↵";
 
+/**
+ * The picker's whole-site shortcut on this platform.
+ *
+ * @param userAgent - The browser's user agent string.
+ * @returns `⌘⇧↵` on Apple platforms, `Ctrl+Shift+↵` elsewhere.
+ */
+export const wholeSiteShortcut = (userAgent: string) =>
+  isApple(userAgent) ? "⌘⇧↵" : "Ctrl+Shift+↵";
+
 /** The bar's message while the page scrolls through to reveal what only shows on scroll. */
 export const REVEALING_MESSAGE = "Revealing the page…";
 
 /** The bar's message while the copy retries with the now-allowed iframes. */
 export const ALLOWED_MESSAGE = "Copying the page with its iframes…";
+
+const withWarnings = (message: string, warnings: readonly string[]) => {
+  if (warnings.length === 0) {
+    return message;
+  }
+
+  return warnings.length === 1
+    ? `${message} · ${warnings[0]}`
+    : `${message} · ${warnings.length} things left out`;
+};
 
 /**
  * The bar's message once the snapshot is on the clipboard. One kind of thing left out says what
@@ -39,20 +58,54 @@ export const ALLOWED_MESSAGE = "Copying the page with its iframes…";
  * @param userAgent - The browser's user agent string, for the paste shortcut.
  * @returns The message for the bar.
  */
-export const copiedMessage = (
+export const copiedMessage = (warnings: readonly string[], userAgent: string) =>
+  withWarnings(
+    `Snapshot copied — press ${pasteShortcut(userAgent)} in FigCraft`,
+    warnings
+  );
+
+const pagesCount = (pages: number) =>
+  pages === 1 ? "1 page" : `${pages} pages`;
+
+/**
+ * The bar's message while a site copy is on a page.
+ *
+ * @param page - Which page it is on, counting from 1.
+ * @param known - How many pages it knows of so far.
+ * @param path - The page's path.
+ * @returns The message for the bar.
+ */
+export const crawlingMessage = (page: number, known: number, path: string) =>
+  `Copying the site · ${page} of ${Math.max(page, known)} · ${path} · Esc to stop`;
+
+/**
+ * The bar's message once a site copy is on the clipboard, with what was left out like
+ * `copiedMessage`.
+ *
+ * @param pages - How many pages it holds.
+ * @param warnings - What the copy left out, one per kind.
+ * @param userAgent - The browser's user agent string, for the paste shortcut.
+ * @returns The message for the bar.
+ */
+export const siteCopiedMessage = (
+  pages: number,
   warnings: readonly string[],
   userAgent: string
-) => {
-  const copied = `Snapshot copied — press ${pasteShortcut(userAgent)} in FigCraft`;
+) =>
+  withWarnings(
+    `Site copied, ${pagesCount(pages)} — press ${pasteShortcut(userAgent)} in FigCraft`,
+    warnings
+  );
 
-  if (warnings.length === 0) {
-    return copied;
-  }
-
-  return warnings.length === 1
-    ? `${copied} · ${warnings[0]}`
-    : `${copied} · ${warnings.length} things left out`;
-};
+/**
+ * The bar's message when a site copy is ready but the clipboard refused it, having lost the
+ * focus or the gesture while the copy ran: a key press gives it both again.
+ *
+ * @param pages - How many pages the copy holds.
+ * @returns The message for the bar.
+ */
+export const pressToCopyMessage = (pages: number) =>
+  `${pagesCount(pages)} ready · press Enter to copy · Esc to drop them`;
 
 /**
  * The bar's message when the snapshot couldn't be copied.

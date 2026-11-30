@@ -5,13 +5,15 @@ import {
   describeElement,
   isPickable,
   isWholePageShortcut,
+  isWholeSiteShortcut,
   stepFrom,
 } from "@/src/picker/target";
 
-const press = (metaKey: boolean, ctrlKey: boolean) => ({
+const press = (metaKey: boolean, ctrlKey: boolean, shiftKey = false) => ({
   key: "Enter",
   metaKey,
   ctrlKey,
+  shiftKey,
 });
 
 const find = (selector: string) => {
@@ -176,6 +178,45 @@ describe("picker targets", () => {
       expect([onMac, onWindows]).toStrictEqual([
         [true, false, false],
         [false, true, false],
+      ]);
+    });
+
+    it("leaves Enter with Shift to the whole-site shortcut", () => {
+      // GIVEN ⌘⇧↵ and Ctrl+Shift+↵
+      const presses = [press(true, false, true), press(false, true, true)];
+
+      // WHEN checking them on the platform each belongs to
+      const matches = [
+        isWholePageShortcut(presses[0] ?? press(false, false), true),
+        isWholePageShortcut(presses[1] ?? press(false, false), false),
+      ];
+
+      // THEN neither copies the whole page
+      expect(matches).toStrictEqual([false, false]);
+    });
+  });
+
+  describe(isWholeSiteShortcut, () => {
+    it("is ⌘⇧↵ on Apple platforms and Ctrl+Shift+↵ elsewhere", () => {
+      // GIVEN Enter with ⌘⇧, with Ctrl+Shift, with ⌘ alone, and with Shift alone
+      const presses = [
+        press(true, false, true),
+        press(false, true, true),
+        press(true, false),
+        press(false, false, true),
+      ];
+
+      // WHEN checking each on a Mac and on Windows
+      const onMac = presses.map((event) => isWholeSiteShortcut(event, true));
+
+      const onWindows = presses.map((event) =>
+        isWholeSiteShortcut(event, false)
+      );
+
+      // THEN only ⌘⇧↵ counts on the Mac and only Ctrl+Shift+↵ on Windows
+      expect([onMac, onWindows]).toStrictEqual([
+        [true, false, false, false],
+        [false, true, false, false],
       ]);
     });
   });
