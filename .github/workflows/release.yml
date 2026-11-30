@@ -1,8 +1,9 @@
 name: Release
 
+# Run by hand (Actions → Release → Run workflow), not on every push to main: once to open or update
+# the release PR, and again after merging it to tag the release and attach the zips.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
