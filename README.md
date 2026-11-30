@@ -94,7 +94,8 @@
     </td>
     <td width="50%" valign="top">
       <h3>Whole pages</h3>
-      <kbd>⌘</kbd> <kbd>↵</kbd> (<kbd>Ctrl</kbd> <kbd>↵</kbd> elsewhere) captures the whole page. It scrolls through first, so content that only loads or animates in on scroll is there when it's read.
+      <kbd>⌘</kbd> <kbd>↵</kbd> (<kbd>Ctrl</kbd> <kbd>↵</kbd> elsewhere) captures the whole page. It scrolls through first, so content that only loads or animates in on scroll is there when it's read.<br><br>
+      <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>↵</kbd> (<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>↵</kbd> elsewhere) copies the whole site: the page you're on, then every page on the same origin it links to, up to 50, side by side in FigCraft.
     </td>
   </tr>
 </table>
@@ -139,6 +140,7 @@ Or build it yourself: see [Development](#development).
 | <kbd>←</kbd> <kbd>→</kbd> | Previous and next sibling |
 | <kbd>Enter</kbd> or click | Capture the outlined element |
 | <kbd>⌘</kbd> <kbd>↵</kbd> / <kbd>Ctrl</kbd> <kbd>↵</kbd> | Capture the whole page |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>↵</kbd> / <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>↵</kbd> | Copy the whole site, up to 50 pages (<kbd>Esc</kbd> stops it and keeps what it has) |
 | <kbd>Esc</kbd> | Cancel |
 | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>S</kbd> | Open or close the picker (change it at `chrome://extensions/shortcuts`) |
 

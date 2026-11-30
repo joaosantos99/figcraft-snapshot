@@ -6,7 +6,7 @@ import { isIframe } from "@/src/capture/dom";
 import { revealPage } from "@/src/capture/reveal";
 import { OTHER_SITE_FRAME, layerName } from "@/src/capture/walk";
 import { writeFigToClipboard } from "@/src/clipboard/write";
-import { buildFig, buildFigFromPage } from "@/src/fig/build";
+import { buildFig, buildFigFromPage, buildFigFromPages } from "@/src/fig/build";
 import { isReason } from "@/src/frames/protocol";
 import {
   canReadFrames,
@@ -20,9 +20,13 @@ import {
   OTHER_SITES_OFFER,
   REVEALING_MESSAGE,
   copiedMessage,
+  crawlingMessage,
   failedMessage,
+  pressToCopyMessage,
+  siteCopiedMessage,
 } from "@/src/picker/messages";
 import { isWholePage } from "@/src/picker/target";
+import { crawlSite } from "@/src/site/crawl";
 
 const OPEN: unique symbol = Symbol.for("figcraft-snapshot.picker-open");
 
@@ -59,8 +63,77 @@ const copyFromFrame = async ({ element, notify }: Picked, id: string) => {
   }
 };
 
+const stopOnEscape = (stop: AbortController, until: AbortSignal) => {
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        stop.abort();
+      }
+    },
+    { capture: true, signal: until }
+  );
+};
+
+const copySite = async ({ notify, status, waitForEnter }: Picked) => {
+  const stop = new AbortController();
+  const done = new AbortController();
+  stopOnEscape(stop, done.signal);
+
+  const site = frameReader().then(
+    async (readFrame) =>
+      await crawlSite(window, {
+        ...(readFrame && { readFrame }),
+        signal: stop.signal,
+        progress: ({ page, known, path }) => {
+          status(crawlingMessage(page, known, path));
+        },
+      })
+  );
+
+  const fig = site.then(async ({ pages, warnings }) => ({
+    pages: pages.length,
+    ...(await buildFigFromPages(
+      pages,
+      warnings,
+      layerName(document.documentElement)
+    )),
+  }));
+
+  try {
+    const copied = await writeFigToClipboard(fig.then(({ bytes }) => bytes))
+      .then(() => true)
+      .catch(() => false);
+
+    const { pages, bytes, warnings } = await fig;
+    done.abort();
+
+    if (!copied) {
+      if (!(await waitForEnter(pressToCopyMessage(pages)))) {
+        return;
+      }
+
+      await writeFigToClipboard(Promise.resolve(bytes));
+    }
+
+    notify(siteCopiedMessage(pages, warnings, navigator.userAgent));
+  } catch (error) {
+    notify(failedMessage(error));
+  } finally {
+    done.abort();
+  }
+};
+
 const capture = async (picked: Picked) => {
   const { element, notify, status, offer } = picked;
+
+  if (picked.site) {
+    await copySite(picked);
+
+    return;
+  }
 
   if (picked.remote !== undefined) {
     await copyFromFrame(picked, picked.remote);
@@ -123,6 +196,11 @@ const pickAndCapture = async (ctx: ContentScriptContext, scope: Scope) => {
  * not read them, the bar offers to allow it, and copies again once allowed, after focusing the
  * page again: the click on Allow left the focus in its extension page, and the clipboard write
  * needs the page focused.
+ *
+ * ⌘⇧↵ copies the whole site instead: this page, then each same-origin page it links to, loaded
+ * on a stage over it, captured, and laid side by side in one `.fig`. Esc stops it and keeps what
+ * it has. The clipboard write starts on the keypress like any copy; if the clipboard refuses it
+ * by the time the crawl ends, Enter copies it then.
  */
 export default defineContentScript({
   registration: "runtime",

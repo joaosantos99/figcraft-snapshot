@@ -13,10 +13,12 @@ import {
   FRAME_SILENT_MESSAGE,
   isApple,
   wholePageShortcut,
+  wholeSiteShortcut,
 } from "@/src/picker/messages";
 import {
   describeElement,
   isWholePageShortcut,
+  isWholeSiteShortcut,
   stepForKey,
   stepFrom,
 } from "@/src/picker/target";
@@ -32,6 +34,8 @@ export interface Picked {
    * come back under, from the extension's script in that frame.
    */
   readonly remote?: string;
+  /** The whole site was asked for (⌘⇧↵), from the page `element` is the root of. */
+  readonly site?: true;
   /** Take the overlay down. */
   readonly close: () => void;
   /** Show `message` in the bar while the capture runs. */
@@ -40,6 +44,8 @@ export interface Picked {
   readonly notify: (message: string) => void;
   /** Show `message` with the extension page at `url` (a button) in the bar, until `notify`. */
   readonly offer: (message: string, url: string) => void;
+  /** Show `message` in the bar until Enter (`true`) or Esc (`false`), which takes it down. */
+  readonly waitForEnter: (message: string) => Promise<boolean>;
 }
 
 /**
@@ -91,6 +97,8 @@ const hintNodes = () => [
   " or click to capture · ",
   boldKey(wholePageShortcut(navigator.userAgent)),
   " the whole page · ",
+  boldKey(wholeSiteShortcut(navigator.userAgent)),
+  " the whole site · ",
   boldKey("Esc"),
   " to cancel",
 ];
@@ -201,7 +209,10 @@ export const openPicker = async (
     resolve("up");
   };
 
-  const pick = (element: Element, remote?: string) => {
+  const pick = (
+    element: Element,
+    { remote, site }: Pick<Picked, "remote" | "site"> = {}
+  ) => {
     stopListening();
     box.hidden = true;
     label.hidden = true;
@@ -230,9 +241,43 @@ export const openPicker = async (
           ui.remove();
         }, UNANSWERED_OFFER_MS);
       },
+      waitForEnter: async (message) => {
+        bar.textContent = message;
+        const keys = new AbortController();
+        const answer = Promise.withResolvers<boolean>();
+        ctx.onInvalidated(() => {
+          keys.abort();
+        });
+        window.addEventListener(
+          "keydown",
+          (event) => {
+            if (event.key !== "Enter" && event.key !== "Escape") {
+              return;
+            }
+
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            keys.abort();
+            answer.resolve(event.key === "Enter");
+          },
+          { capture: true, signal: keys.signal }
+        );
+
+        const entered = await answer.promise;
+
+        if (!entered) {
+          ui.remove();
+        }
+
+        return entered;
+      },
     };
 
-    resolve(remote === undefined ? picked : { ...picked, remote });
+    resolve({
+      ...picked,
+      ...(remote !== undefined && { remote }),
+      ...(site && { site }),
+    });
   };
 
   const options = { capture: true, signal: listening.signal } as const;
@@ -259,7 +304,7 @@ export const openPicker = async (
         }
 
         if (outcome.kind === "picked") {
-          pick(frame, outcome.id);
+          pick(frame, { remote: outcome.id });
         } else if (outcome.kind === "up") {
           unshield = shieldFrames(shielded);
           bar.replaceChildren(...hintNodes());
@@ -316,6 +361,10 @@ export const openPicker = async (
 
     if (event.key === "Escape") {
       cancel();
+    } else if (isWholeSiteShortcut(event, apple)) {
+      if (!nested) {
+        pick(document.documentElement, { site: true });
+      }
     } else if (isWholePageShortcut(event, apple)) {
       pick(document.documentElement);
     } else if (target && event.key === "Enter") {
