@@ -392,17 +392,21 @@ const pageChange = (page: Guid) => ({
 });
 
 /**
- * The node changes for a `.fig` holding `root`: the document, one page, then every layer, parents
- * first, each naming its parent and its place among its siblings. Layers deeper than 250 levels
+ * The node changes for a `.fig` holding `roots`: the document, one page, then every layer, parents
+ * first, each naming its parent and its place among its siblings. Each root is a top-level layer
+ * of the page, in order. Layers deeper than 250 levels
  * are left out, a guard against runaway trees rather than a limit layers should reach: the capture
  * stops at 100 levels (and says so), and the frames auto layout adds hold at most one more level
  * per level.
  *
- * @param root - the captured layer tree
+ * @param roots - the captured layer trees
  * @param documentName - the document's name
  * @returns the node changes, and the vector network blobs they point into
  */
-export const nodeChanges = (root: SnapNode, documentName: string) => {
+export const nodeChanges = (
+  roots: readonly SnapNode[],
+  documentName: string
+) => {
   const changes: KiwiRecord[] = [documentChange(documentName)];
   const blobs: Uint8Array[] = [];
   let localId = 0;
@@ -469,7 +473,11 @@ export const nodeChanges = (root: SnapNode, documentName: string) => {
 
   const page = nextGuid();
   changes.push(pageChange(page));
-  emit(root, { guid: page, layout: null, columnIds: [], rowIds: [] }, 0, 0);
+  const top: Parent = { guid: page, layout: null, columnIds: [], rowIds: [] };
+
+  for (const [i, root] of roots.entries()) {
+    emit(root, top, i, 0);
+  }
 
   return { changes, blobs };
 };

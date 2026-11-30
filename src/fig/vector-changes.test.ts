@@ -35,7 +35,7 @@ describe("nodeChanges of a vector layer", () => {
     });
 
     // WHEN the node changes are built
-    const { changes, blobs } = nodeChanges(root, "test");
+    const { changes, blobs } = nodeChanges([root], "test");
     // THEN the vector's change names blob 0, and one blob holds its network
     const vector = changes.find((change) => change.type === "VECTOR");
 
@@ -73,7 +73,7 @@ describe("nodeChanges of a vector layer", () => {
       ],
     });
 
-    const { changes, blobs } = nodeChanges(root, "test");
+    const { changes, blobs } = nodeChanges([root], "test");
 
     // WHEN the message encodes by the schema
     const message = encodeMessage(parseSchema(FIG_SCHEMA_TEXT), "Message", {

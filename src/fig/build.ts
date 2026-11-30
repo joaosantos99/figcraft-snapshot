@@ -1,6 +1,6 @@
 import type { SnapNode } from "@/src/capture/model";
 import { captureElement } from "@/src/capture/walk";
-import type { FramePage, ReadFrame } from "@/src/capture/walk";
+import type { Capture, FramePage, ReadFrame } from "@/src/capture/walk";
 import type { ArchiveImage } from "@/src/fig/archive";
 import { figArchive } from "@/src/fig/archive";
 import { encodeCanvas } from "@/src/fig/canvas";
@@ -27,12 +27,12 @@ const figSchema = () => {
 };
 
 const figFile = async (
-  root: SnapNode,
+  roots: readonly SnapNode[],
   images: Iterable<ArchiveImage>,
   warnings: readonly string[],
   name: string
 ) => {
-  const { changes, blobs } = nodeChanges(root, name);
+  const { changes, blobs } = nodeChanges(roots, name);
 
   const message = encodeMessage(figSchema(), "Message", {
     type: "NODE_CHANGES",
@@ -62,7 +62,7 @@ export const buildFig = async (
 ) => {
   const { root, images, warnings } = await captureElement(el, readFrame);
 
-  return await figFile(root, images.values(), warnings, name);
+  return await figFile([root], images.values(), warnings, name);
 };
 
 /**
@@ -73,4 +73,74 @@ export const buildFig = async (
  * @returns the `.fig` file and the capture's warnings
  */
 export const buildFigFromPage = async (page: FramePage, name: string) =>
-  await figFile(page.root, page.images, page.warnings, name);
+  await figFile([page.root], page.images, page.warnings, name);
+
+/** The space between pages laid out in a row. */
+export const PAGE_GAP = 200;
+
+/**
+ * Where each of a row of layers starts, left to right with `gap` between them.
+ *
+ * @param widths - The layers' widths, in order.
+ * @param gap - The space between two layers.
+ * @returns Each layer's x.
+ */
+export const rowPositions = (widths: readonly number[], gap: number) => {
+  let x = 0;
+
+  return widths.map((width) => {
+    const at = x;
+    x += width + gap;
+
+    return at;
+  });
+};
+
+/** A captured page and the name its layer takes. */
+export interface NamedCapture {
+  readonly name: string;
+  readonly capture: Capture;
+}
+
+/**
+ * A `.fig` file holding several captured pages, side by side on one page: FigCraft pastes every
+ * top-level layer, where they sit, so they paste as a row. Each page keeps its name; an image
+ * several pages use is stored once.
+ *
+ * @param pages - The pages, left to right.
+ * @param warnings - What was left out beyond what the pages' own captures say.
+ * @param name - The file and page name.
+ * @returns The `.fig` file and every warning, once each.
+ */
+export const buildFigFromPages = async (
+  pages: readonly NamedCapture[],
+  warnings: readonly string[],
+  name: string
+) => {
+  const xs = rowPositions(
+    pages.map(({ capture }) => capture.root.w),
+    PAGE_GAP
+  );
+
+  const roots = pages.map(({ name: pageName, capture }, i) => ({
+    ...capture.root,
+    name: pageName,
+    x: xs[i] ?? 0,
+    y: 0,
+  }));
+
+  const images = new Map<string, ArchiveImage>();
+
+  for (const { capture } of pages) {
+    for (const image of capture.images.values()) {
+      images.set(image.hex, image);
+    }
+  }
+
+  const all = new Set([
+    ...pages.flatMap(({ capture }) => capture.warnings),
+    ...warnings,
+  ]);
+
+  return await figFile(roots, images.values(), [...all], name);
+};

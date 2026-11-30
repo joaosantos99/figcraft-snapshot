@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { markFlow } from "@/src/capture/layout";
 import { snapNode } from "@/src/capture/model";
 import type { TextStyle } from "@/src/capture/model";
-import { guid } from "@/src/fig/fields";
+import { guid, translate } from "@/src/fig/fields";
 import { nodeChanges } from "@/src/fig/node-changes";
 
 const TEXT: TextStyle = {
@@ -87,7 +87,7 @@ describe(nodeChanges, () => {
     const root = flexCard();
 
     // WHEN turning it into node changes
-    const { changes } = nodeChanges(root, "Snapshot");
+    const { changes } = nodeChanges([root], "Snapshot");
 
     // THEN each change has the next guid and names its parent's
     expect(
@@ -121,7 +121,7 @@ describe(nodeChanges, () => {
     const root = flexCard();
 
     // WHEN turning it into node changes
-    const frame = nodeChanges(root, "Snapshot").changes.at(2);
+    const frame = nodeChanges([root], "Snapshot").changes.at(2);
 
     // THEN the stack fields carry its layout
     expect(frame).toMatchObject({
@@ -139,7 +139,7 @@ describe(nodeChanges, () => {
     const root = flexCard();
 
     // WHEN turning it into node changes
-    const text = nodeChanges(root, "Snapshot").changes.at(3);
+    const text = nodeChanges([root], "Snapshot").changes.at(3);
 
     // THEN its fill is its colour and its font is named by family and style
     expect(text).toMatchObject({
@@ -156,7 +156,7 @@ describe(nodeChanges, () => {
     const root = gridOfTwo();
 
     // WHEN turning it into node changes
-    const [first, second] = nodeChanges(root, "Snapshot").changes.slice(3);
+    const [first, second] = nodeChanges([root], "Snapshot").changes.slice(3);
 
     // THEN each child names its column's track id (columns take AUX ids 1 and 2, the row 3)
     expect([
@@ -164,6 +164,39 @@ describe(nodeChanges, () => {
       second?.gridColumnAnchor,
       second?.gridRowAnchor,
     ]).toStrictEqual([guid(2, 1), guid(2, 2), guid(2, 3)]);
+  });
+});
+
+describe("several roots", () => {
+  it("places each root on the page, in order", () => {
+    // GIVEN two frames
+    const roots = [
+      snapNode({ name: "/", w: 100, h: 50 }),
+      snapNode({ name: "/about", x: 300, w: 100, h: 50 }),
+    ];
+
+    // WHEN turning them into node changes
+    const { changes } = nodeChanges(roots, "Site");
+
+    // THEN both are children of the page, one after the other
+    expect(
+      changes.slice(2).map(({ name, parentIndex, transform }) => ({
+        name,
+        parentIndex,
+        transform,
+      }))
+    ).toStrictEqual([
+      {
+        name: "/",
+        parentIndex: { guid: guid(1, 1), position: "!!!!" },
+        transform: translate(0, 0),
+      },
+      {
+        name: "/about",
+        parentIndex: { guid: guid(1, 1), position: '!!!"' },
+        transform: translate(300, 0),
+      },
+    ]);
   });
 });
 
@@ -183,7 +216,7 @@ describe("styled text runs", () => {
     });
 
     // WHEN turning it into node changes
-    const text = nodeChanges(root, "Snapshot").changes.at(2);
+    const text = nodeChanges([root], "Snapshot").changes.at(2);
 
     // THEN the text data carries the ids and the green entry, by id
     expect(text).toMatchObject({
@@ -222,7 +255,7 @@ describe("text filled with a background", () => {
     });
 
     // WHEN turning it into node changes
-    const text = nodeChanges(root, "Snapshot").changes.at(2);
+    const text = nodeChanges([root], "Snapshot").changes.at(2);
 
     // THEN its fill is the gradient
     expect(text).toMatchObject({ fillPaints: [{ type: "GRADIENT_LINEAR" }] });
@@ -246,7 +279,7 @@ describe("text filled with a background", () => {
     });
 
     // WHEN turning it into node changes
-    const text = nodeChanges(root, "Snapshot").changes.at(2);
+    const text = nodeChanges([root], "Snapshot").changes.at(2);
 
     // THEN the bold entry has no fill of its own
     expect(JSON.stringify(text?.textData)).not.toContain("fillPaints");
@@ -263,7 +296,7 @@ describe("deep trees", () => {
     }
 
     // WHEN turning it into node changes
-    const { changes } = nodeChanges(root, "Snapshot");
+    const { changes } = nodeChanges([root], "Snapshot");
 
     // THEN all 150 layers are there, after the document and the page
     expect(changes).toHaveLength(152);
