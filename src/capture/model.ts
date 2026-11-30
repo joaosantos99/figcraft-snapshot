@@ -191,6 +191,8 @@ export interface TextStyle extends CharacterStyle {
   readonly paragraphs: number;
   /** Single lines grow in width, wrapped text in height. */
   readonly autoResize: "WIDTH_AND_HEIGHT" | "HEIGHT";
+  /** How many lines show before the text ends in an ellipsis (`text-overflow: ellipsis`); 0 for no limit. */
+  readonly maxLines: number;
   readonly lineHeight: LengthValue;
   readonly alignH: "LEFT" | "CENTER" | "RIGHT" | "JUSTIFIED";
   /**

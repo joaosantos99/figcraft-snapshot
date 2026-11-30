@@ -18,6 +18,7 @@ const TEXT: TextStyle = {
   chars: "Hello",
   paragraphs: 1,
   autoResize: "WIDTH_AND_HEIGHT",
+  maxLines: 0,
   family: "Inter",
   style: "Regular",
   size: 14,

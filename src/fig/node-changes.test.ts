@@ -10,6 +10,7 @@ const TEXT: TextStyle = {
   chars: "Hello",
   paragraphs: 1,
   autoResize: "WIDTH_AND_HEIGHT",
+  maxLines: 0,
   family: "Inter",
   style: "Regular",
   size: 14,
@@ -149,6 +150,38 @@ describe(nodeChanges, () => {
       fontName: { family: "Inter", style: "Regular", postscript: "" },
       textData: { characters: "Hello" },
     });
+  });
+
+  it("ends text with a line limit in an ellipsis", () => {
+    // GIVEN a text layer kept to one line
+    const line = snapNode({
+      kind: "TEXT",
+      name: "Hello",
+      w: 40,
+      h: 20,
+      text: { ...TEXT, autoResize: "HEIGHT", maxLines: 1 },
+    });
+
+    // WHEN turning it into node changes
+    const change = nodeChanges([line], "Snapshot").changes.at(2);
+
+    // THEN it truncates at the end after one line
+    expect(change).toMatchObject({
+      textAutoResize: "HEIGHT",
+      textTruncation: "ENDING",
+      maxLines: 1,
+    });
+  });
+
+  it("writes no truncation for text without a line limit", () => {
+    // GIVEN a text layer with no line limit
+    const root = flexCard();
+
+    // WHEN turning it into node changes
+    const change = nodeChanges([root], "Snapshot").changes.at(3);
+
+    // THEN it has no truncation
+    expect(change).not.toHaveProperty("textTruncation");
   });
 
   it("anchors grid children to the tracks they sit in", () => {

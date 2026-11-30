@@ -81,6 +81,7 @@ import {
   controlTextStyle,
   controlTextShown,
   ownTextNodes,
+  ellipsize,
   textElementLayer,
   textLayer,
 } from "@/src/capture/text";
@@ -1123,6 +1124,8 @@ class Walker {
     if (textClip) {
       fillTextWith(node.children, painted, { w: rect.width, h: rect.height });
     }
+
+    ellipsize(node, style, scale);
 
     if (kind === "TEXT") {
       return textElementLayer(node);

@@ -300,6 +300,10 @@ const textFields = (node: SnapNode) => {
     textAlignHorizontal: text.alignH,
     textAlignVertical: "TOP",
     textAutoResize: text.autoResize,
+    ...(text.maxLines > 0 && {
+      textTruncation: "ENDING",
+      maxLines: text.maxLines,
+    }),
     paragraphSpacing: 0,
     paragraphIndent: 0,
     autoRename: false,

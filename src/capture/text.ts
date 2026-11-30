@@ -315,6 +315,7 @@ export const textStyleOf = (
     chars: run.chars,
     paragraphs: Math.max(1, run.chars.split("\n").length),
     autoResize: run.wraps ? "HEIGHT" : "WIDTH_AND_HEIGHT",
+    maxLines: 0,
     lineHeight: lengthOf(style.lineHeight, { value: 100, units: "PERCENT" }),
     alignH: textAlignOf(style.textAlign),
     characterStyleIds: run.characterStyleIds,
@@ -347,6 +348,54 @@ export const textLayer = (
     h: run.box.h || 1,
     text: textStyleOf(run, style, doc),
   });
+};
+
+/** The parts of a computed style that end overflowing text in an ellipsis. */
+export type EllipsisStyle = Pick<
+  CSSStyleDeclaration,
+  | "textOverflow"
+  | "overflowX"
+  | "direction"
+  | "paddingRight"
+  | "borderRightWidth"
+>;
+
+/**
+ * Ends an element's single line of text in an ellipsis where the browser does
+ * (`text-overflow: ellipsis` on an element clipping its overflow): a line that runs past the
+ * element's right content edge is cut there and kept to one line, which FigCraft ends in "…".
+ * Text that fits, wraps, sits beside other layers or runs right to left is left as it is.
+ *
+ * @param node - The element's layer, its text layer as only child, relative to it; changed in place.
+ * @param style - The element's computed style.
+ * @param scale - The element's scale.
+ */
+export const ellipsize = (
+  node: SnapNode,
+  style: EllipsisStyle,
+  scale: number
+) => {
+  const [only, ...more] = node.children;
+
+  if (
+    style.textOverflow !== "ellipsis" ||
+    style.overflowX === "visible" ||
+    style.direction === "rtl" ||
+    more.length > 0 ||
+    only?.text?.autoResize !== "WIDTH_AND_HEIGHT"
+  ) {
+    return;
+  }
+
+  const right =
+    node.w - (px(style.paddingRight) + px(style.borderRightWidth)) * scale;
+
+  if (only.x + only.w <= right + 0.5) {
+    return;
+  }
+
+  only.w = Math.max(1, right - only.x);
+  only.text = { ...only.text, autoResize: "HEIGHT", maxLines: 1 };
 };
 
 const spills = (child: SnapNode, node: SnapNode) =>

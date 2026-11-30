@@ -2,12 +2,18 @@
 import { describe, expect, it, vi } from "@effect/vitest";
 
 import { snapNode } from "@/src/capture/model";
-import type { CharacterStyleSource, ControlBoxStyle } from "@/src/capture/text";
+import type { SnapNode } from "@/src/capture/model";
+import type {
+  CharacterStyleSource,
+  ControlBoxStyle,
+  EllipsisStyle,
+} from "@/src/capture/text";
 import {
   characterStyleOf,
   controlRun,
   controlText,
   controlTextStyle,
+  ellipsize,
   lineCount,
   textElementLayer,
 } from "@/src/capture/text";
@@ -129,6 +135,105 @@ describe(textElementLayer, () => {
 
     // THEN there is no layer
     expect(layer).toBeNull();
+  });
+});
+
+const ELLIPSIS: EllipsisStyle = {
+  textOverflow: "ellipsis",
+  overflowX: "hidden",
+  direction: "ltr",
+  paddingRight: "4px",
+  borderRightWidth: "0px",
+};
+
+const lineOf = (w: number) =>
+  snapNode({
+    kind: "TEXT",
+    name: "line",
+    x: 4,
+    y: 0,
+    w,
+    h: 20,
+    text: {
+      chars: "fix: export blend modes, ring shadows and more",
+      paragraphs: 1,
+      autoResize: "WIDTH_AND_HEIGHT",
+      maxLines: 0,
+      family: "Inter",
+      style: "Regular",
+      size: 14,
+      lineHeight: { value: 20, units: "PIXELS" },
+      letterSpacing: { value: 0, units: "PIXELS" },
+      case: "ORIGINAL",
+      decoration: "NONE",
+      alignH: "LEFT",
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      characterStyleIds: [],
+      characterStyles: [],
+    },
+  });
+
+const cell = (line: SnapNode) =>
+  snapNode({
+    kind: "TEXT",
+    name: "message",
+    w: 200,
+    h: 20,
+    clip: true,
+    children: [line],
+  });
+
+describe(ellipsize, () => {
+  it("cuts a line that runs past the content edge there, kept to one line", () => {
+    // GIVEN a 200px element with 4px right padding whose line, from x 4, runs 300px
+    const element = cell(lineOf(300));
+
+    // WHEN ending its text in an ellipsis
+    ellipsize(element, ELLIPSIS, 1);
+
+    // THEN the line ends at the content edge, one line long
+    const [line] = element.children;
+    expect([
+      line?.w,
+      line?.text?.autoResize,
+      line?.text?.maxLines,
+    ]).toStrictEqual([192, "HEIGHT", 1]);
+  });
+
+  it("leaves a line that fits as it is", () => {
+    // GIVEN an element whose line ends before its content edge
+    const element = cell(lineOf(120));
+
+    // WHEN ending its text in an ellipsis
+    ellipsize(element, ELLIPSIS, 1);
+
+    // THEN the line keeps its width and has no line limit
+    const [line] = element.children;
+    expect([line?.w, line?.text?.maxLines]).toStrictEqual([120, 0]);
+  });
+
+  it("leaves text alone without text-overflow: ellipsis", () => {
+    // GIVEN an element that clips its overflow without an ellipsis
+    const element = cell(lineOf(300));
+
+    // WHEN ending its text in an ellipsis
+    ellipsize(element, { ...ELLIPSIS, textOverflow: "clip" }, 1);
+
+    // THEN the line keeps its width and has no line limit
+    const [line] = element.children;
+    expect([line?.w, line?.text?.maxLines]).toStrictEqual([300, 0]);
+  });
+
+  it("makes the cut element a text layer instead of a clipping frame", () => {
+    // GIVEN a clipping element whose line runs past it
+    const element = cell(lineOf(300));
+
+    // WHEN ending its text in an ellipsis and settling its layer
+    ellipsize(element, ELLIPSIS, 1);
+    const layer = textElementLayer(element);
+
+    // THEN the line is the layer
+    expect(layer?.kind).toBe("TEXT");
   });
 });
 
