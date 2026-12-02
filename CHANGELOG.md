@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.6.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.5.0...v0.6.0) (2026-12-02)
+
+
+### Features
+
+* add a debug log for debug builds ([02898c1](https://github.com/joaosantos99/figcraft-snapshot/commit/02898c1de5b8f5dd5c8c28742f07c79723fbb58a))
+* add safari as a build target ([9ac045f](https://github.com/joaosantos99/figcraft-snapshot/commit/9ac045fefaca5f7320fe9259079fe7a29f2696f3))
+* carry pixel min and max sizes over as layer size limits ([b57cb13](https://github.com/joaosantos99/figcraft-snapshot/commit/b57cb13ac0616e420252a0e584fa7a1ee89366ca))
+* link text inside an &lt;a href&gt; to its address ([459cdc4](https://github.com/joaosantos99/figcraft-snapshot/commit/459cdc4ad965f56993c739ab3f82b2c889319ae3))
+* paste box shadows, filter blurs and backdrop blurs as effects ([f710d99](https://github.com/joaosantos99/figcraft-snapshot/commit/f710d9909606d4c98556e5fce7dcdff181e502ab))
+* paste clip-path shapes as masks ([f2a5f62](https://github.com/joaosantos99/figcraft-snapshot/commit/f2a5f621415e3b8c7a74071b7f884ba1477d3a99))
+* paste conic gradients as angular gradients ([f5a22b9](https://github.com/joaosantos99/figcraft-snapshot/commit/f5a22b912008c59989585b2dbcae3aa729bdaa11))
+* paste dashed and dotted borders as dashed strokes ([dbfbf5b](https://github.com/joaosantos99/figcraft-snapshot/commit/dbfbf5bd865a812c5bd48b47c702b6c8d4c54f40))
+* paste gradient mask-image fades as alpha masks ([7c1ed0d](https://github.com/joaosantos99/figcraft-snapshot/commit/7c1ed0db0b414b2e2fb77f7e9453384c45450dbd))
+* paste outlines as outside strokes ([e554998](https://github.com/joaosantos99/figcraft-snapshot/commit/e554998fee3ad712a6430a561aedb985bcdf4aea))
+* paste rotated elements as rotated layers ([331af0a](https://github.com/joaosantos99/figcraft-snapshot/commit/331af0a3af2da679c373255a84c7b47e3628f69a))
+* show a debug panel with each step of a copy in debug builds ([9029a7f](https://github.com/joaosantos99/figcraft-snapshot/commit/9029a7f91dd0bf858b89f1bdb1822931de88874b))
+
 ## [0.5.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.4.0...v0.5.0) (2026-12-02)
 
 
