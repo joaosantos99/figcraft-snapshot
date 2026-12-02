@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.5.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.4.0...v0.5.0) (2026-12-02)
+
+
+### Features
+
+* **#11:** add the whole-site shortcut and its bar messages ([6f2fe61](https://github.com/joaosantos99/figcraft-snapshot/commit/6f2fe61b87a6d9232af681c0eb61a776090e634e))
+* **#11:** build a .fig from several captured pages side by side ([4296bba](https://github.com/joaosantos99/figcraft-snapshot/commit/4296bbafa6834872bb12d0e518f67008b94a39c2))
+* **#11:** copy a whole site from the picker ([e256390](https://github.com/joaosantos99/figcraft-snapshot/commit/e2563900abb868a8e8d46d0b1775f935fb856cba))
+* **#11:** crawl a site's pages on a stage over the page ([2724962](https://github.com/joaosantos99/figcraft-snapshot/commit/27249620f165689391ffc5c353bd4398527856db))
+* **#11:** find the pages of a site a page links to ([7a51d5b](https://github.com/joaosantos99/figcraft-snapshot/commit/7a51d5b4ff9b6256ee02bdf0c4b6252ffd87501a))
+* **#11:** queue a site's pages breadth first ([e00b99b](https://github.com/joaosantos99/figcraft-snapshot/commit/e00b99b2e40dd9eacb3f1bbaf81b9d9abd1dea80))
+* load frame-refusing pages through srcdoc in site copies ([be95e69](https://github.com/joaosantos99/figcraft-snapshot/commit/be95e693c9a523fa957ba808b1d87558ac7a1522))
+
+
+### Bug Fixes
+
+* end text cut by text-overflow: ellipsis in an ellipsis ([c5abad0](https://github.com/joaosantos99/figcraft-snapshot/commit/c5abad092955c093c42494739e2300d2e9238d1e))
+
 ## [0.4.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.3.1...v0.4.0) (2026-11-29)
 
 
