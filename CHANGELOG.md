@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.7.0...v0.8.0) (2026-12-08)
+
+
+### Features
+
+* add Figma's page copy and canvas frame placement ([a0a038b](https://github.com/joaosantos99/figcraft-snapshot/commit/a0a038bfb902173e51f57133a9a87018eb07d4da))
+* add the agent binary as MCP server, native host and installer ([ea97b1c](https://github.com/joaosantos99/figcraft-snapshot/commit/ea97b1c39bd1d1d1a07deb0eb3103f0d9eed0124))
+* add the agent call protocol, message framing and host routing ([833620f](https://github.com/joaosantos99/figcraft-snapshot/commit/833620f0815fb02375d2583c6d2988a88b2352eb))
+* add the agent's host manifests, socket path and file naming ([3529908](https://github.com/joaosantos99/figcraft-snapshot/commit/3529908b4a0a97543411ac14e87b7ad82bf881a7))
+* connect to the agent host while agent access is on in the options ([6cc3d2e](https://github.com/joaosantos99/figcraft-snapshot/commit/6cc3d2e6e1bc9fc372f3841ba07fab6ab82cdc12))
+* offer to copy the whole canvas on Figma and Paper ([0970584](https://github.com/joaosantos99/figcraft-snapshot/commit/09705846b084b207e460e9a94fe30abf8aa2a9e9))
+* run agents' captures in tabs through an agent content script ([7a2ab5c](https://github.com/joaosantos99/figcraft-snapshot/commit/7a2ab5ce2d68627a68c9d0c5f5098142e6e90f82))
+* show picker shortcuts as key caps, copy results with tones and left-out details ([63f1574](https://github.com/joaosantos99/figcraft-snapshot/commit/63f1574a01f432e9f631b2d0d6a02846b5f157d8))
+
 ## [0.7.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.6.0...v0.7.0) (2026-12-08)
 
 
