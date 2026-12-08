@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.7.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.6.0...v0.7.0) (2026-12-08)
+
+
+### Features
+
+* capture SVG sprite and pseudo-element icons ([#16](https://github.com/joaosantos99/figcraft-snapshot/issues/16)) ([b4c97c5](https://github.com/joaosantos99/figcraft-snapshot/commit/b4c97c579a570bb683664115b902260deb3dd1dd))
+
+
+### Bug Fixes
+
+* break wrapping rows where the page breaks them ([46c9525](https://github.com/joaosantos99/figcraft-snapshot/commit/46c9525507412a44624cf198c2159949aebab360))
+* centre inline text in its line height ([9c59db1](https://github.com/joaosantos99/figcraft-snapshot/commit/9c59db1328b4f03af33836ca8f62fa1428f600a1))
+* keep grid children where the page put them in their cells ([c6b0eb3](https://github.com/joaosantos99/figcraft-snapshot/commit/c6b0eb3fcb5ceaac7671ec2da8efe8aa9a0950b6))
+
+
+### Performance Improvements
+
+* compute text styles and links once per piece of text ([efc2fdb](https://github.com/joaosantos99/figcraft-snapshot/commit/efc2fdba80e3b60e3611427e82a5ec2f8a6fe37d))
+* keep page image files and hash them natively ([be06335](https://github.com/joaosantos99/figcraft-snapshot/commit/be06335b0afe296bfd65c1a6dff38430adb29ffa))
+* pause between scroll steps only while the page reacts ([431812b](https://github.com/joaosantos99/figcraft-snapshot/commit/431812b293b56622499319c544de802c2741375d))
+
 ## [0.6.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.5.0...v0.6.0) (2026-12-02)
 
 
