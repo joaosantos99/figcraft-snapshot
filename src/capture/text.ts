@@ -113,10 +113,14 @@ export const controlTextShown = (el: Element) => {
  * The text nodes laid out in the element's own box that hold more than whitespace.
  *
  * @param el - Any element.
+ * @param children - Its children as laid out, when already read.
  * @returns Its non-blank text nodes, through shadow roots and slots.
  */
-export const ownTextNodes = (el: Element) =>
-  boxChildren(el).filter(
+export const ownTextNodes = (
+  el: Element,
+  children: readonly Node[] = boxChildren(el)
+) =>
+  children.filter(
     (node): node is Text => isText(node) && (node.nodeValue ?? "").trim() !== ""
   );
 

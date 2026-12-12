@@ -75,17 +75,26 @@ const isPlainInline = (el: Element, style: CSSStyleDeclaration) =>
  *
  * @param el - The element.
  * @param style - Its computed style.
+ * @param children - Its children as laid out, when already read.
  * @returns Its pieces of text and breaks, or `null`.
  */
-export const inlineItems = (el: Element, style: CSSStyleDeclaration) => {
+export const inlineItems = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  children: readonly Node[] = boxChildren(el)
+) => {
   if (BOX_LAYOUTS.has(style.display) || style.whiteSpace.startsWith("pre")) {
     return null;
   }
 
   const items: InlineItem[] = [];
 
-  const visit = (parent: Element, parentStyle: CSSStyleDeclaration) => {
-    for (const child of boxChildren(parent)) {
+  const visit = (
+    parent: Element,
+    parentStyle: CSSStyleDeclaration,
+    nodes: readonly Node[] = boxChildren(parent)
+  ) => {
+    for (const child of nodes) {
       if (isText(child)) {
         items.push({ node: child, style: parentStyle });
       } else if (isElement(child)) {
@@ -109,7 +118,7 @@ export const inlineItems = (el: Element, style: CSSStyleDeclaration) => {
     return true;
   };
 
-  if (!visit(el, style)) {
+  if (!visit(el, style, children)) {
     return null;
   }
 

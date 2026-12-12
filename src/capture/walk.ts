@@ -53,6 +53,7 @@ import type {
   NodeKind,
   Paint,
   SnapNode,
+  Stroke,
 } from "@/src/capture/model";
 import { pseudoBox } from "@/src/capture/pseudo";
 import { revealPage, scrolledTo } from "@/src/capture/reveal";
@@ -391,8 +392,8 @@ export const frameFit = (
     px(style.borderBottomWidth),
 });
 
-const childElements = (el: Element) =>
-  boxChildren(el).filter(
+const childElements = (el: Element, children = boxChildren(el)) =>
+  children.filter(
     (child): child is Element =>
       isElement(child) && !SKIP_TAGS.has(child.tagName)
   );
@@ -521,8 +522,9 @@ const drawnRadius = (
 const inlineOf = (
   el: Element,
   style: CSSStyleDeclaration,
-  control: string | null
-) => (control === null ? inlineItems(el, style) : null);
+  control: string | null,
+  children: readonly Node[]
+) => (control === null ? inlineItems(el, style, children) : null);
 
 const outlineOf = (style: CSSStyleDeclaration) =>
   outlineStroke({
@@ -531,9 +533,13 @@ const outlineOf = (style: CSSStyleDeclaration) =>
     style: style.outlineStyle,
   });
 
-const drawnStroke = (style: CSSStyleDeclaration, scale: number) =>
+const drawnStroke = (
+  style: CSSStyleDeclaration,
+  scale: number,
+  border: Stroke | null
+) =>
   scaledStroke(
-    strokeOf(style) ?? ringStroke(style.boxShadow) ?? outlineOf(style),
+    border ?? ringStroke(style.boxShadow) ?? outlineOf(style),
     scale
   );
 
@@ -553,9 +559,13 @@ const scaledEffect = (effect: Effect, scale: number) =>
         spread: effect.spread * scale,
       } satisfies Effect);
 
-const drawnEffects = (style: CSSStyleDeclaration, scale: number) =>
+const drawnEffects = (
+  style: CSSStyleDeclaration,
+  scale: number,
+  border: Stroke | null
+) =>
   [
-    ...shadowEffects(style.boxShadow, strokeOf(style) === null),
+    ...shadowEffects(style.boxShadow, border === null),
     ...filterEffects(style.filter, backdropFilterOf(style)).effects,
   ].map((effect) => (isScaled(scale) ? scaledEffect(effect, scale) : effect));
 
@@ -568,7 +578,8 @@ const placement = (
   rect: DOMRect,
   parent: DOMRect,
   parentLayout: Layout | null,
-  scale = 1
+  scale: number,
+  border: Stroke | null
 ) => {
   const opacity = Number.parseFloat(style.opacity);
 
@@ -583,7 +594,7 @@ const placement = (
     opacity: Number.isFinite(opacity) ? opacity : 1,
     blend: blendOf(style.mixBlendMode),
     radius: drawnRadius(style, rect, scale),
-    effects: drawnEffects(style, scale),
+    effects: drawnEffects(style, scale, border),
     limits: sizeLimits(style, scale),
     clip: clipsContent({
       overflowX: style.overflowX,
@@ -695,6 +706,7 @@ const svgImageLayer = async (el: HTMLImageElement, parent: DOMRect) => {
   const style = styleOf(el);
   const content = contentBox(style, rect);
   const vectors = svgMarkupNodes(markup, content);
+  const border = strokeOf(style);
 
   if (vectors === null || vectors.length === 0) {
     return null;
@@ -705,9 +717,9 @@ const svgImageLayer = async (el: HTMLImageElement, parent: DOMRect) => {
   return snapNode({
     kind: "FRAME",
     name: alt === "" ? layerName(el) : alt,
-    ...placement(el, style, rect, parent, null),
+    ...placement(el, style, rect, parent, null, 1, border),
     fills: backgroundColorFill(style),
-    stroke: drawnStroke(style, 1),
+    stroke: drawnStroke(style, 1, border),
     layout: null,
     children: placedIn(vectors, content),
   });
@@ -753,6 +765,7 @@ interface ParentContext {
   readonly style: CSSStyleDeclaration;
   readonly rect: DOMRect;
   readonly scale: number;
+  readonly children: readonly Node[];
   readonly textNodes: readonly Text[];
   readonly depth: number;
 }
@@ -1231,20 +1244,31 @@ class Walker {
     const painted = await this.fills(el, style, rect);
     const textClip = clipsToText(style);
     const fills = textClip ? [] : painted;
-    const stroke = drawnStroke(style, scale);
+    const border = strokeOf(style);
+    const stroke = drawnStroke(style, scale, border);
     const control = controlTextShown(el);
-    const textNodes = ownTextNodes(el);
-    const inline = inlineOf(el, style, control);
+    const children = boxChildren(el);
+    const textNodes = ownTextNodes(el, children);
+    const inline = inlineOf(el, style, control, children);
     const layout = scaledLayout(layoutOf(style), scale);
     const generated = await generatedLayers(this, el, style, rect);
-    const placed = placement(el, style, rect, parent, parentLayout, scale);
+
+    const placed = placement(
+      el,
+      style,
+      rect,
+      parent,
+      parentLayout,
+      scale,
+      border
+    );
 
     const kind = kindOf({
       isRoot: depth === 0,
       hasElementChildren:
         isIframe(el) ||
         generated.under.length + generated.over.length > 0 ||
-        (inline === null && childElements(el).length > 0),
+        (inline === null && childElements(el, children).length > 0),
       hasPaint:
         fills.length > 0 || stroke !== null || paintsEffect(placed.effects),
       hasLayout: layout !== null,
@@ -1277,7 +1301,7 @@ class Walker {
     if (inline === null) {
       await this.walkContents(
         el,
-        { style, rect, scale, textNodes, depth },
+        { style, rect, scale, children, textNodes, depth },
         control,
         node
       );
@@ -1428,6 +1452,7 @@ class Walker {
         : null);
 
     const fills: Paint[] = backgroundColorFill(style);
+    const border = strokeOf(style);
 
     if (vectors === null) {
       const paint = await this.images.paint(
@@ -1445,9 +1470,9 @@ class Walker {
     return snapNode({
       kind: "FRAME",
       name: layerName(el),
-      ...placement(el, style, rect, parent, null),
+      ...placement(el, style, rect, parent, null, 1, border),
       fills,
-      stroke: drawnStroke(style, 1),
+      stroke: drawnStroke(style, 1, border),
       layout: null,
       children: vectors ? placedIn(vectors, content) : [],
     });
@@ -1502,7 +1527,7 @@ class Walker {
   async walkChildren(el: Element, parent: ParentContext, node: SnapNode) {
     const texts = new Set<Node>(parent.textNodes);
 
-    for (const child of boxChildren(el)) {
+    for (const child of parent.children) {
       let layer: SnapNode | null = null;
 
       if (isText(child) && texts.has(child)) {

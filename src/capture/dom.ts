@@ -107,6 +107,18 @@ export const styleOf = (
 const isSlot = (el: Element): el is HTMLSlotElement =>
   isHtmlElement(el) && el.tagName === "SLOT";
 
+let shadowOpener: typeof browser.dom | null | undefined;
+
+const openerOfClosed = () => {
+  if (shadowOpener === undefined) {
+    // SAFETY: Safari has no `dom` namespace, though the types promise one
+    const { dom } = browser as Partial<typeof browser>;
+    shadowOpener = dom?.openOrClosedShadowRoot === undefined ? null : dom;
+  }
+
+  return shadowOpener;
+};
+
 /**
  * `el`'s shadow root, a closed one too: the extension's content scripts may read those, which components and design tools use to keep the page's CSS out. Outside an extension, or in a browser without the API, only open roots.
  *
@@ -114,12 +126,14 @@ const isSlot = (el: Element): el is HTMLSlotElement =>
  * @returns The shadow root, or `null` when it has none.
  */
 export const shadowRootOf = (el: Element) => {
-  if (el.shadowRoot !== null || !isHtmlElement(el)) {
+  const opener = openerOfClosed();
+
+  if (el.shadowRoot !== null || !isHtmlElement(el) || opener === null) {
     return el.shadowRoot;
   }
 
   try {
-    return browser.dom.openOrClosedShadowRoot(el);
+    return opener.openOrClosedShadowRoot(el);
   } catch {
     return null;
   }
