@@ -170,32 +170,35 @@ export const revealPage = async (win: Window) => {
   let reacting = true;
   let y = 0;
 
-  for (let step = 0; step < MAX_STEPS; step += 1) {
+  try {
+    for (let step = 0; step < MAX_STEPS; step += 1) {
+      const before = reactions.count();
+      win.scrollTo({ left: scrollX, top: y, behavior: "instant" });
+      // oxlint-disable-next-line no-await-in-loop -- each step waits for the page to react to the last
+      reacting = await settle(win, reactions, before, reacting);
+
+      if (step === 0) {
+        reacting = reactions.count() > before;
+      }
+
+      const next = nextScroll(
+        y,
+        win.innerHeight,
+        scroller.scrollHeight - win.innerHeight
+      );
+
+      if (next === null) {
+        break;
+      }
+
+      y = next;
+    }
+  } finally {
     const before = reactions.count();
-    win.scrollTo({ left: scrollX, top: y, behavior: "instant" });
-    // oxlint-disable-next-line no-await-in-loop -- each step waits for the page to react to the last
-    reacting = await settle(win, reactions, before, reacting);
-
-    if (step === 0) {
-      reacting = reactions.count() > before;
-    }
-
-    const next = nextScroll(
-      y,
-      win.innerHeight,
-      scroller.scrollHeight - win.innerHeight
-    );
-
-    if (next === null) {
-      break;
-    }
-
-    y = next;
+    win.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
+    await settle(win, reactions, before, reacting);
+    reactions.stop();
   }
 
-  const before = reactions.count();
-  win.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
-  await settle(win, reactions, before, reacting);
-  reactions.stop();
   await animationsSettled(doc);
 };

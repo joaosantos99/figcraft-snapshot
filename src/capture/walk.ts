@@ -1372,14 +1372,18 @@ class Walker {
         back = scrolledTo(win, 0, 0);
       }
 
-      const page = await this.walk(
-        root,
-        new DOMRect(-left, -top, 0, 0),
-        depth + 1,
-        null
-      );
+      let page: SnapNode | null;
 
-      back?.();
+      try {
+        page = await this.walk(
+          root,
+          new DOMRect(-left, -top, 0, 0),
+          depth + 1,
+          null
+        );
+      } finally {
+        back?.();
+      }
 
       if (page) {
         node.children.push(
