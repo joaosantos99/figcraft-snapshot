@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/icon/128.png" width="128" height="128" alt="FigCraft Snapshot icon">
+  <img src=".github/assets/social-preview.png" width="1280" alt="FigCraft Snapshot: cut any element out of a website and paste it into FigCraft as real layers">
 </p>
 
 <h1 align="center">FigCraft Snapshot</h1>
