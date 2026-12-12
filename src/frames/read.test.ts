@@ -139,3 +139,64 @@ describe(pickInFrame, () => {
     await expect(pickedPage(id)).resolves.toBe("picker failed");
   });
 });
+
+// What the page's script answers a frame's claim of request `id`, as the background relays it.
+const claim = async (id: string) => {
+  const answers: boolean[] = [];
+
+  const replies: unknown[] = await fakeBrowser.runtime.onMessage.trigger(
+    { type: "frame-claim", id, to: 0 } satisfies FrameMessage,
+    {},
+    (answer: boolean) => {
+      answers.push(answer);
+    }
+  );
+
+  await Promise.all(
+    replies.map(async (reply) => {
+      await Promise.resolve(reply);
+    })
+  );
+
+  return answers;
+};
+
+describe("frame claims", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    fakeBrowser.runtime.onMessage.addListener(background);
+  });
+
+  afterEach(() => {
+    fakeBrowser.runtime.onMessage.removeListener(background);
+    vi.useRealTimers();
+  });
+
+  it("confirms a request this script made, once", async () => {
+    // GIVEN a request posted to a frame
+    const { frame, id: requestId } = pageFrame();
+    pickInFrame(frame).catch(() => null);
+    await settle();
+    const id = requestId();
+
+    // WHEN the frame claims it twice
+    const first = await claim(id);
+    const second = await claim(id);
+
+    // THEN only the first claim is confirmed
+    expect([first, second]).toStrictEqual([[true], [false]]);
+  });
+
+  it("refuses a request this script never made", async () => {
+    // GIVEN a script that asked a frame for something
+    const { frame } = pageFrame();
+    pickInFrame(frame).catch(() => null);
+    await settle();
+
+    // WHEN a frame claims an id the page made up
+    const answers = await claim("made-up-by-the-page");
+
+    // THEN it is refused
+    expect(answers).toStrictEqual([false]);
+  });
+});

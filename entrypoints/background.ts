@@ -57,6 +57,21 @@ const forward = async (
   }
 };
 
+const claim = async (
+  message: Extract<FrameMessage, { readonly type: "frame-claim" }>,
+  tabId: number | undefined
+) => {
+  if (tabId === undefined || !(await canReadFrames())) {
+    return false;
+  }
+
+  const made: unknown = await browser.tabs
+    .sendMessage(tabId, message, { frameId: message.to })
+    .catch(() => false);
+
+  return made === true;
+};
+
 const readFrames = async (
   tabId: number | undefined,
   frameId: number | undefined
@@ -87,6 +102,10 @@ const onFrameMessage = async (
 
     case "own-frame-id": {
       return sender.frameId ?? null;
+    }
+
+    case "frame-claim": {
+      return await claim(message, tabId);
     }
 
     case "frame-started":
@@ -160,7 +179,9 @@ const followAgentAccess = () => {
  * page.
  *
  * Relays the frame protocol: hands a frame's answer to the frame of the same tab that asked,
- * whose script takes only its ids (it answers nothing back, so a closed port isn't an error).
+ * whose script takes only its ids (it answers nothing back, so a closed port isn't an error), and
+ * a frame's claim of a request to the frame it names, whose script says whether it made it, while
+ * the extension may still read other sites' iframes.
  * Only the top page's `read-frames` injects into frames added since: frames reading their own
  * iframes would inject over and over.
  *

@@ -8,8 +8,10 @@ export const FRAME_REQUEST = "figcraft-snapshot:capture-frame";
  * posts the frame a request holding a random id and its own frame id; the extension's script in
  * the frame captures its page and sends it to the background, which hands it to that frame of the
  * same tab, whose script takes only the ids it made. The layers never travel by `postMessage`, so
- * the page embedding the iframe can't read what the browser keeps from it. The background keeps
- * nothing in between: it may be stopped while a frame captures.
+ * the page embedding the iframe can't read what the browser keeps from it. The page shares the
+ * parent window with the extension's script, so it could post a request too: the frame first
+ * claims the id through the background, and acts only once the script in frame `to` says it made
+ * that id. The background keeps nothing in between: it may be stopped while a frame captures.
  */
 export interface FrameRequest {
   readonly source: typeof FRAME_REQUEST;
@@ -33,6 +35,7 @@ interface FrameAnswer {
  * The extension's own messages, between the page, its frames and the background:
  *
  * - `own-frame-id`: this frame's id in its tab, for the frames it asks to send their answers to it
+ * - `frame-claim`: an iframe got request `id`; `true` from frame `to` when its script made it, once
  * - `frame-started`: the iframe got request `id` and is capturing its page; its `frame-page` follows
  * - `frame-page`: an iframe's layers answering request `id`, or why it has none
  * - `frame-picked`: the user picked in the frame for request `id`; its layers follow as `frame-page`
@@ -44,6 +47,7 @@ interface FrameAnswer {
  */
 export type FrameMessage =
   | { readonly type: "own-frame-id" }
+  | (FrameAnswer & { readonly type: "frame-claim" })
   | (FrameAnswer & { readonly type: "frame-started" })
   | (FrameAnswer & {
       readonly type: "frame-page";
@@ -61,6 +65,7 @@ export type FrameMessage =
 
 const FRAME_MESSAGE_TYPES = new Set<string>([
   "own-frame-id",
+  "frame-claim",
   "frame-started",
   "frame-page",
   "frame-picked",

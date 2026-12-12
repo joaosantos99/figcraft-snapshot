@@ -33,18 +33,23 @@ const pagesByRequest = new Map<string, (page: FramePage | string) => void>();
 const pickingByRequest = new Map<string, (outcome: FramePickOutcome) => void>();
 
 const pickedPagesByRequest = new Map<string, Promise<FramePage | string>>();
+
+const madeRequests = new Set<string>();
+
 let listening = false;
 
 type MessageListener = Parameters<
   typeof browser.runtime.onMessage.addListener
 >[0];
 
-const onFrameAnswer: MessageListener = (message) => {
+const onFrameAnswer: MessageListener = (message, _sender, sendResponse) => {
   if (!isFrameMessage(message)) {
     return;
   }
 
-  if (message.type === "frame-started") {
+  if (message.type === "frame-claim") {
+    sendResponse(madeRequests.delete(message.id));
+  } else if (message.type === "frame-started") {
     startedByRequest.get(message.id)?.();
     startedByRequest.delete(message.id);
   } else if (message.type === "frame-page") {
@@ -115,6 +120,7 @@ const awaitStart = async (id: string) => {
   });
   setTimeout(() => {
     startedByRequest.delete(id);
+    madeRequests.delete(id);
     resolve(false);
   }, START_TIMEOUT_MS);
 
@@ -140,6 +146,7 @@ const ask = async (
   }
 
   const request: FrameRequest = { source: FRAME_REQUEST, kind, id, to };
+  madeRequests.add(id);
   frame.contentWindow?.postMessage(request, "*");
 };
 

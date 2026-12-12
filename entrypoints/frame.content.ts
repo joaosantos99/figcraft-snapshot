@@ -64,7 +64,9 @@ const capture = async (request: FrameRequest) => {
 /**
  * Injected into iframes, once the extension may read other sites' pages. The page around the
  * iframe asks it to capture its whole page, or to let the user pick in it. It only answers its
- * parent window, and sends layers to the extension's background, never to the page. Every
+ * parent window, and sends layers to the extension's background, never to the page. The parent
+ * page's own scripts can post to it too, so it acts only on a request the extension's script there
+ * made, as that script confirms through the background (`frame-claim`), once per request. Every
  * injection runs in the same isolated world, so they share the ready flag.
  *
  * Either way the frame first says it started, at once: the page around gives a frame that did
@@ -111,6 +113,16 @@ export default defineContentScript({
     };
 
     const handle = async (request: FrameRequest) => {
+      if (
+        (await send({
+          type: "frame-claim",
+          id: request.id,
+          to: request.to,
+        })) !== true
+      ) {
+        return;
+      }
+
       try {
         await (request.kind === "pick" ? pick(request) : capture(request));
       } catch (error) {
