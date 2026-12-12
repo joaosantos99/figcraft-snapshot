@@ -3,10 +3,40 @@ import { designClipboardHtml } from "@/src/clipboard/design-html";
 import { debugError, debugStep } from "@/src/debug/debug";
 import { formatBytes } from "@/src/debug/log";
 
+const copyHtml = (html: string) => {
+  let put = false;
+
+  const fill = (event: ClipboardEvent) => {
+    if (event.clipboardData === null) {
+      return;
+    }
+
+    event.clipboardData.setData("text/html", html);
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    put = true;
+  };
+
+  window.addEventListener("copy", fill, { capture: true });
+
+  try {
+    // oxlint-disable-next-line typescript/no-deprecated
+    document.execCommand("copy");
+  } finally {
+    window.removeEventListener("copy", fill, { capture: true });
+  }
+
+  if (!put) {
+    throw new DOMException("The copy command was refused", "NotAllowedError");
+  }
+};
+
 /**
  * Put a `.fig` file on the clipboard the way FigCraft pastes design layers. The write starts at
  * once with the file still being built, so it happens while the click or key that asked for it
- * still counts as a user gesture.
+ * still counts as a user gesture. Pages that aren't a secure context (`http://`) have no Clipboard
+ * API, so there the file is copied with the `copy` command once it is built, which works while the
+ * user activation of that click or key lasts (about 5 s).
  *
  * @param fig - the `.fig` file's bytes, while they are still being built
  */
@@ -20,11 +50,22 @@ export const writeFigToClipboard = async (fig: Promise<Uint8Array>) => {
     const text = designClipboardHtml(toBase64(bytes));
     debugStep("clipboard data ready", `${formatBytes(text.length)} of HTML`);
 
-    return new Blob([text], { type: "text/html" });
+    return text;
   });
 
   try {
-    await navigator.clipboard.write([new ClipboardItem({ "text/html": html })]);
+    if ("clipboard" in navigator) {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/html": html.then(
+            (text) => new Blob([text], { type: "text/html" })
+          ),
+        }),
+      ]);
+    } else {
+      copyHtml(await html);
+    }
+
     debugStep("clipboard written");
   } catch (error) {
     debugError("clipboard write refused", error);

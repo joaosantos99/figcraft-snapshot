@@ -132,6 +132,7 @@ Never trust a generated `.fig` without importing it with FigCraft's own code. `t
 - `row-reverse` / `column-reverse` paste forward
 - tiled background images start at the box's corner: FigCraft's tiles have no offset
 - no SVG fallback on the clipboard yet
+- on `http://` pages the Clipboard API is missing (it needs a secure context), so the copy goes through `document.execCommand("copy")` once the `.fig` is built, which the browser allows only while the pick's user activation lasts (about 5 s): a slower capture there ends with "Couldn't copy", and a site copy asks for Enter
 - on Safari, other sites' iframes are left out until the user allows other websites in Safari Settings → Extensions → FigCraft Snapshot: the Allow button can't prompt there
 - a Paper canvas copy takes the hovered element's siblings as the frames: hovering a layer inside a frame copies that layer's siblings instead (↑ to the frame); frames the editor doesn't keep in the page are left out
 - agents (MCP): no Windows (its browsers read native hosts from the registry, which `install` doesn't write) and no Safari; the whole Figma canvas copy needs a keypress, so agents don't have it; a capture of a background tab runs with the browser's timers throttled there, so a whole page or site is slower than in front; if two browsers have agent access on, the one that started its host last holds the socket
