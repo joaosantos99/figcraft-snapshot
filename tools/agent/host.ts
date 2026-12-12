@@ -1,4 +1,5 @@
-import { mkdir, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { lstat, mkdir, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -14,11 +15,22 @@ import { isAgentReply, isAgentRequest } from "@/src/agent/protocol";
 import { createRouter } from "@/src/agent/router";
 import type { ReplyTarget } from "@/src/agent/router";
 
+const identity = async (file: string) => {
+  const found = await lstat(file).catch(() => null);
+
+  return found === null ? null : `${found.dev}:${found.ino}`;
+};
+
 /**
  * Run as the browser's native messaging host: listen on the agent socket for MCP servers, send
  * their calls to the extension on stdout and its replies back to whichever server asked. The
  * browser keeps the host running while the extension holds its port, and closes stdin when it
  * lets go, which ends the host. Nothing but frames may go to stdout.
+ *
+ * A host started later (another browser with agent access) takes the socket's path over. On the
+ * way out a host removes the socket only while the path is still its own, so it never takes a
+ * later host's away. Its replies name it with a random `browser`, which calls naming a tab must
+ * repeat (see `createRouter`).
  */
 export const runHost = async () => {
   const socketPath = agentSocketPath(
@@ -34,7 +46,7 @@ export const runHost = async () => {
 
   const router = createRouter((request) => {
     process.stdout.write(encodeNative(request));
-  });
+  }, randomUUID());
 
   const server = createServer((socket) => {
     socket.setEncoding("utf-8");
@@ -62,7 +74,12 @@ export const runHost = async () => {
     socket.on("error", drop);
   });
 
-  server.listen(socketPath);
+  const listening = Promise.withResolvers<undefined>();
+  server.listen(socketPath, () => {
+    listening.resolve(undefined);
+  });
+  await listening.promise;
+  const ours = await identity(socketPath);
 
   const decode = nativeDecoder();
 
@@ -75,8 +92,11 @@ export const runHost = async () => {
   });
 
   const stop = async () => {
-    server.close();
-    await rm(socketPath, { force: true }).catch(() => null);
+    if (ours !== null && (await identity(socketPath)) === ours) {
+      server.close();
+      await rm(socketPath, { force: true }).catch(() => null);
+    }
+
     process.exit(0);
   };
 

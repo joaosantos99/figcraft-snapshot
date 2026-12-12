@@ -20,11 +20,23 @@ const LIST_MS = 10_000;
 const CAPTURE_MS = 180_000;
 const SITE_MS = 1_200_000;
 
+const NOT_LISTED =
+  "Call list_tabs first: tab ids are only good in the browser that listed them.";
+
 const isUnreachable = (error: Error & { code?: string }) =>
   error.code === "ENOENT" || error.code === "ECONNREFUSED";
 
+let listedBy: string | undefined;
+
 const callExtension = async (call: AgentCall, timeoutMs: number) => {
   const { promise, resolve, reject } = Promise.withResolvers<AgentResult>();
+
+  const browser =
+    call.tool !== "list_tabs" && call.tab !== undefined ? listedBy : null;
+
+  if (browser === undefined) {
+    throw new Error(NOT_LISTED);
+  }
 
   const socket = createConnection(
     agentSocketPath(process.platform, homedir(), process.env[SOCKET_ENV])
@@ -42,7 +54,13 @@ const callExtension = async (call: AgentCall, timeoutMs: number) => {
   }, timeoutMs);
 
   socket.on("connect", () => {
-    socket.write(encodeLine({ ...call, id: 1 }));
+    socket.write(
+      encodeLine({
+        ...call,
+        id: 1,
+        ...(browser !== null && { browser }),
+      })
+    );
   });
 
   socket.on("data", (chunk: string) => {
@@ -51,6 +69,10 @@ const callExtension = async (call: AgentCall, timeoutMs: number) => {
         socket.end();
 
         if (reply.ok) {
+          if (call.tool === "list_tabs") {
+            listedBy = reply.browser;
+          }
+
           resolve(reply.result);
         } else {
           reject(new Error(reply.error));

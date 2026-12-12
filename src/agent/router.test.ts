@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import type { AgentReply, AgentRequest } from "@/src/agent/protocol";
-import { createRouter } from "@/src/agent/router";
+import { OTHER_BROWSER, createRouter } from "@/src/agent/router";
 
 const server = () => {
   const replies: AgentReply[] = [];
@@ -14,6 +14,8 @@ const server = () => {
   };
 };
 
+const BROWSER = "host-a";
+
 const tabsReply = (id: number) =>
   ({ id, ok: true, result: { tabs: [] } }) satisfies AgentReply;
 
@@ -24,7 +26,7 @@ describe(createRouter, () => {
 
     const router = createRouter((request) => {
       sent.push(request);
-    });
+    }, BROWSER);
 
     const [a, b] = [server(), server()];
 
@@ -37,8 +39,8 @@ describe(createRouter, () => {
 
     // THEN each server got one reply, under id 1
     expect([a.replies, b.replies]).toStrictEqual([
-      [tabsReply(1)],
-      [tabsReply(1)],
+      [{ ...tabsReply(1), browser: BROWSER }],
+      [{ ...tabsReply(1), browser: BROWSER }],
     ]);
   });
 
@@ -48,7 +50,7 @@ describe(createRouter, () => {
 
     const router = createRouter((request) => {
       sent.push(request);
-    });
+    }, BROWSER);
 
     // WHEN both ask
     router.request(server(), { id: 7, tool: "list_tabs" });
@@ -64,7 +66,7 @@ describe(createRouter, () => {
 
     const router = createRouter((request) => {
       sent.push(request);
-    });
+    }, BROWSER);
 
     const gone = server();
 
@@ -76,5 +78,50 @@ describe(createRouter, () => {
 
     // THEN nothing was sent to it
     expect(gone.replies).toStrictEqual([]);
+  });
+
+  it("refuses a call naming another browser's tab list", () => {
+    // GIVEN a server whose tab id came from another host
+    const sent: AgentRequest[] = [];
+
+    const router = createRouter((request) => {
+      sent.push(request);
+    }, BROWSER);
+
+    const asking = server();
+
+    // WHEN it asks for a capture in that tab
+    router.request(asking, {
+      id: 3,
+      tool: "capture",
+      tab: 12,
+      browser: "host-b",
+    });
+
+    // THEN the extension wasn't asked, and the server was told to list the tabs again
+    expect([sent, asking.replies]).toStrictEqual([
+      [],
+      [{ id: 3, ok: false, error: OTHER_BROWSER, browser: BROWSER }],
+    ]);
+  });
+
+  it("passes on a call naming this browser, without the name", () => {
+    // GIVEN a server whose tab id came from this host
+    const sent: AgentRequest[] = [];
+
+    const router = createRouter((request) => {
+      sent.push(request);
+    }, BROWSER);
+
+    // WHEN it asks for a capture in that tab
+    router.request(server(), {
+      id: 3,
+      tool: "capture",
+      tab: 12,
+      browser: BROWSER,
+    });
+
+    // THEN the extension was asked for that tab
+    expect(sent).toStrictEqual([{ id: 1, tool: "capture", tab: 12 }]);
   });
 });
