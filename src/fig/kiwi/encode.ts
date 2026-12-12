@@ -1,5 +1,6 @@
 import type {
   BuiltinType,
+  Definition,
   Field,
   FieldType,
   Schema,
@@ -22,6 +23,24 @@ export interface KiwiRecord {
 
 const MAX_DEPTH = 64;
 
+const fieldsByName = new WeakMap<Definition, ReadonlyMap<string, Field>>();
+
+const namedFields = (definition: Definition) => {
+  const known = fieldsByName.get(definition);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const fields = new Map(
+    definition.fields.map((field) => [field.name, field] as const)
+  );
+
+  fieldsByName.set(definition, fields);
+
+  return fields;
+};
+
 const isList = (value: KiwiValue): value is readonly KiwiValue[] =>
   Array.isArray(value);
 
@@ -35,6 +54,16 @@ const isNumber = (value: KiwiValue): value is number =>
 
 const isString = (value: KiwiValue): value is string =>
   typeof value === "string";
+
+const enumValue = (definition: Definition, value: KiwiValue) => {
+  if (isNumber(value)) {
+    return value;
+  }
+
+  return isString(value)
+    ? namedFields(definition).get(value)?.value
+    : undefined;
+};
 
 const numberOf = (value: KiwiValue, what: string) => {
   if (!isNumber(value)) {
@@ -161,9 +190,7 @@ class Encoder {
     }
 
     if (definition.kind === "enum") {
-      const found = isNumber(value)
-        ? value
-        : definition.fields.find((field) => field.name === value)?.value;
+      const found = enumValue(definition, value);
 
       if (found === undefined) {
         throw new Error(
@@ -196,14 +223,14 @@ class Encoder {
       return;
     }
 
+    const fields = namedFields(definition);
+
     for (const [name, fieldValue] of Object.entries(value)) {
       if (fieldValue === undefined) {
         continue;
       }
 
-      const field = definition.fields.find(
-        (candidate) => candidate.name === name
-      );
+      const field = fields.get(name);
 
       if (field === undefined) {
         throw new Error(`encode: ${definition.name} has no field ${name}`);

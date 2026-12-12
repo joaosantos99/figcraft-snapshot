@@ -1,6 +1,24 @@
+const INITIAL_CAPACITY = 1024;
+
+const UTF8 = new TextEncoder();
+const FLOAT_BITS = new DataView(new ArrayBuffer(4));
+
 /** Bytes in kiwi's wire encoding, as FigCraft's `craft_kiwi` reads them. */
 export class ByteWriter {
-  readonly #bytes: number[] = [];
+  #bytes = new Uint8Array(INITIAL_CAPACITY);
+  #length = 0;
+
+  #reserve(count: number) {
+    const needed = this.#length + count;
+
+    if (needed <= this.#bytes.length) {
+      return;
+    }
+
+    const grown = new Uint8Array(Math.max(needed, this.#bytes.length * 2));
+    grown.set(this.#bytes.subarray(0, this.#length));
+    this.#bytes = grown;
+  }
 
   /**
    * One byte, its low eight bits.
@@ -8,7 +26,9 @@ export class ByteWriter {
    * @param value - the byte
    */
   byte(value: number) {
-    this.#bytes.push(value & 0xff);
+    this.#reserve(1);
+    this.#bytes[this.#length] = value & 0xff;
+    this.#length += 1;
   }
 
   /**
@@ -17,9 +37,9 @@ export class ByteWriter {
    * @param values - the bytes
    */
   bytes(values: Uint8Array) {
-    for (const value of values) {
-      this.#bytes.push(value);
-    }
+    this.#reserve(values.length);
+    this.#bytes.set(values, this.#length);
+    this.#length += values.length;
   }
 
   /**
@@ -29,19 +49,16 @@ export class ByteWriter {
    */
   varUInt(value: number) {
     let rest = value >>> 0;
+    this.#reserve(5);
 
-    for (;;) {
-      const part = rest & 127;
+    while (rest > 127) {
+      this.#bytes[this.#length] = (rest & 127) | 128;
+      this.#length += 1;
       rest >>>= 7;
-
-      if (rest === 0) {
-        this.#bytes.push(part);
-
-        return;
-      }
-
-      this.#bytes.push(part | 128);
     }
+
+    this.#bytes[this.#length] = rest;
+    this.#length += 1;
   }
 
   /**
@@ -69,9 +86,8 @@ export class ByteWriter {
       return;
     }
 
-    const view = new DataView(new ArrayBuffer(4));
-    view.setFloat32(0, float, true);
-    const bits = view.getUint32(0, true);
+    FLOAT_BITS.setFloat32(0, float, true);
+    const bits = FLOAT_BITS.getUint32(0, true);
     const rotated = ((bits >>> 23) | (bits << 9)) >>> 0;
 
     if ((rotated & 0xff) === 0) {
@@ -80,8 +96,12 @@ export class ByteWriter {
       return;
     }
 
-    view.setUint32(0, rotated, true);
-    this.bytes(new Uint8Array(view.buffer));
+    this.#reserve(4);
+    this.#bytes[this.#length] = rotated & 0xff;
+    this.#bytes[this.#length + 1] = (rotated >>> 8) & 0xff;
+    this.#bytes[this.#length + 2] = (rotated >>> 16) & 0xff;
+    this.#bytes[this.#length + 3] = rotated >>> 24;
+    this.#length += 4;
   }
 
   /**
@@ -90,8 +110,10 @@ export class ByteWriter {
    * @param value - the string
    */
   string(value: string) {
-    this.bytes(new TextEncoder().encode(value.replaceAll("\0", "")));
-    this.#bytes.push(0);
+    this.bytes(
+      UTF8.encode(value.includes("\0") ? value.replaceAll("\0", "") : value)
+    );
+    this.byte(0);
   }
 
   /**
@@ -100,6 +122,6 @@ export class ByteWriter {
    * @returns a copy of them
    */
   finish() {
-    return new Uint8Array(this.#bytes);
+    return this.#bytes.slice(0, this.#length);
   }
 }

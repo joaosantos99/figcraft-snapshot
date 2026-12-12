@@ -78,4 +78,46 @@ describe(ByteWriter, () => {
     // THEN the NUL is dropped and one ends the string
     expect(bytes).toStrictEqual([0x68, 0xc3, 0xa9, 0x78, 0]);
   });
+
+  it("keeps every byte as it grows past its first buffer", () => {
+    // GIVEN more bytes than the writer starts with room for, in pieces of every kind
+    const blob = Uint8Array.from({ length: 3000 }, (_, i) => i % 251);
+
+    // WHEN writing a byte, the blob, a varuint, a float and a string
+    const bytes = written((writer) => {
+      writer.byte(7);
+      writer.bytes(blob);
+      writer.varUInt(300);
+      writer.varFloat(1);
+      writer.string("hi");
+    });
+
+    // THEN they come out in order, none lost where the buffer grew
+    expect(bytes).toStrictEqual([
+      7,
+      ...blob,
+      0xac,
+      0x02,
+      0x7f,
+      0,
+      0,
+      0,
+      0x68,
+      0x69,
+      0,
+    ]);
+  });
+
+  it("hands back bytes that later writes don't change", () => {
+    // GIVEN a writer with one byte, and what it has so far
+    const writer = new ByteWriter();
+    writer.byte(1);
+    const first = writer.finish();
+
+    // WHEN writing another byte
+    writer.byte(2);
+
+    // THEN the first result still holds only the first byte
+    expect([[...first], [...writer.finish()]]).toStrictEqual([[1], [1, 2]]);
+  });
 });

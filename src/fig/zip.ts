@@ -23,8 +23,9 @@ const CRC_TABLE = (() => {
 export const crc32 = (bytes: Uint8Array) => {
   let c = 0xff_ff_ff_ff;
 
-  for (const byte of bytes) {
-    c = (CRC_TABLE[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
+  // oxlint-disable-next-line typescript/prefer-for-of -- a typed array's iterator is three times slower than indexing it, over every byte of every image
+  for (let at = 0; at < bytes.length; at += 1) {
+    c = (CRC_TABLE[(c ^ (bytes[at] ?? 0)) & 0xff] ?? 0) ^ (c >>> 8);
   }
 
   return (c ^ 0xff_ff_ff_ff) >>> 0;
