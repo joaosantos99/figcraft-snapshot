@@ -6,14 +6,15 @@ import { defineConfig } from "wxt";
  * permissions; `<all_urls>` is optional, asked for only when a copy meets an iframe from another
  * site, through the Allow button the picker's bar embeds (`allow.html`): the extension's script
  * must run in that frame to read its page. Firefox gets the add-on id AMO signs it under, and
- * declares that it collects no data. Safari is built as manifest v3 like Chrome
- * (`bun run build:safari` passes `--mv3`, which WXT needs told, since it would pick v2 there),
- * and asks for Safari 17.4, the first with `Promise.withResolvers`, which the picker is built on.
+ * declares that it collects no data. Every browser gets manifest v3: WXT would pick v2 for Firefox
+ * and Safari, which has no `browser.action` and drops the optional host permissions. Safari's
+ * build asks for Safari 17.4, the first with `Promise.withResolvers`, which the picker is built on.
  * `nativeMessaging` is optional too, with `<all_urls>`: the options page asks for both when the
  * user lets AI agents capture pages through the agent binary (`tools/agent`). Safari leaves it out:
  * its extensions talk only to the app they ship in.
  */
 export default defineConfig({
+  manifestVersion: 3,
   webExt: {
     startUrls: ["https://getartcraft.com/apps/figcraft"],
   },
