@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.1](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.8.0...v0.8.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* act in an iframe only on requests the extension's script made ([c3daa19](https://github.com/joaosantos99/figcraft-snapshot/commit/c3daa19c416700dc3319180f87f1bc6b074a9286))
+* bind agent tab ids to the browser that listed them and keep a later host's socket ([39adc9b](https://github.com/joaosantos99/figcraft-snapshot/commit/39adc9bde66a88fc6b4731f62282f42fca5b322c))
+* build the firefox extension as manifest v3 ([#21](https://github.com/joaosantos99/figcraft-snapshot/issues/21)) ([054a688](https://github.com/joaosantos99/figcraft-snapshot/commit/054a6880c387684a7dea7c9ddadbd7d7c78bfea4))
+* copy the snapshot on http pages without the Clipboard API ([4cf47e7](https://github.com/joaosantos99/figcraft-snapshot/commit/4cf47e78e9da2e0784e32dca5774df7317ff9e47))
+
 ## [0.8.0](https://github.com/joaosantos99/figcraft-snapshot/compare/v0.7.0...v0.8.0) (2026-12-08)
 
 

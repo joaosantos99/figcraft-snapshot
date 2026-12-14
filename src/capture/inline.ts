@@ -5,6 +5,7 @@ import {
   isText,
   styleOf,
 } from "@/src/capture/dom";
+import { fontIconOf } from "@/src/capture/font-icon";
 import { linkOf } from "@/src/capture/link";
 import type { CharacterStyle } from "@/src/capture/model";
 import { textAlignOf, transformText } from "@/src/capture/style";
@@ -109,7 +110,11 @@ export const inlineItems = (
           continue;
         }
 
-        if (!isPlainInline(child, childStyle) || !visit(child, childStyle)) {
+        if (
+          !isPlainInline(child, childStyle) ||
+          fontIconOf(child) !== null ||
+          !visit(child, childStyle)
+        ) {
           return false;
         }
       }
