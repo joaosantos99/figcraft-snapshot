@@ -54,12 +54,24 @@ export const fontIconOf = (el: Element) => {
     Number(style.opacity) > 0 &&
     style.position === "static" &&
     style.transform === "none" &&
+    style.clipPath === "none" &&
     ["inline", "inline-block"].includes(style.display)
     ? { glyph, style }
     : null;
 };
 
 const px = (value: string) => Number.parseFloat(value) || 0;
+
+const canvasFont = (style: CSSStyleDeclaration) =>
+  `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+
+const lineBaseline = (metric: TextMetrics, lineHeight: string) => {
+  const ascent = metric.fontBoundingBoxAscent;
+  const descent = metric.fontBoundingBoxDescent;
+  const height = lineHeight === "normal" ? ascent + descent : px(lineHeight);
+
+  return (height + ascent - descent) / 2;
+};
 
 const inkMetrics = (context: CanvasRenderingContext2D, glyph: string) => {
   const m = context.measureText(glyph);
@@ -127,8 +139,7 @@ export const fontIconImage = (
     return null;
   }
 
-  const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize}`;
-  const preferred = `${font} ${style.fontFamily}`;
+  const preferred = canvasFont(style);
 
   if (!doc.fonts.check(preferred, glyph)) {
     return null;
@@ -170,28 +181,59 @@ export const fontIconImage = (
   const insetTop = px(host.paddingTop) + px(host.borderTopWidth);
   const insetBottom = px(host.paddingBottom) + px(host.borderBottomWidth);
 
+  const spacing = [
+    style.marginLeft,
+    style.paddingLeft,
+    style.borderLeftWidth,
+    style.marginRight,
+    style.paddingRight,
+    style.borderRightWidth,
+  ];
+
+  if (spacing.some((value) => !value.endsWith("px"))) {
+    return null;
+  }
+
+  const pseudoLeft =
+    px(style.marginLeft) + px(style.paddingLeft) + px(style.borderLeftWidth);
+
+  const pseudoRight =
+    px(style.marginRight) + px(style.paddingRight) + px(style.borderRightWidth);
+
   const free = Math.max(
     0,
-    rect.width / scale - insetLeft - insetRight - metric.width
+    rect.width / scale -
+      insetLeft -
+      insetRight -
+      pseudoLeft -
+      pseudoRight -
+      metric.width
   );
 
   const start = textStart(host, free);
 
+  context.font = canvasFont(host);
+
   const baseline =
     insetTop +
-    (rect.height / scale -
-      insetTop -
-      insetBottom +
-      metric.fontBoundingBoxAscent -
-      metric.fontBoundingBoxDescent) /
-      2;
+    (host.display === "inline"
+      ? (rect.height / scale -
+          insetTop -
+          insetBottom +
+          metric.fontBoundingBoxAscent -
+          metric.fontBoundingBoxDescent) /
+        2
+      : Math.max(
+          lineBaseline(metric, style.lineHeight),
+          lineBaseline(context.measureText(" "), host.lineHeight)
+        ));
 
   if (!Number.isFinite(baseline)) {
     return null;
   }
 
   return {
-    x: (insetLeft + start + left) * scale,
+    x: (insetLeft + start + pseudoLeft + left) * scale,
     y: (baseline + top) * scale,
     w: w * scale,
     h: h * scale,
