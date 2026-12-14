@@ -72,15 +72,16 @@ export class ByteWriter {
   }
 
   /**
-   * A float32 with its bits rotated right by 23, so the exponent comes first; a value whose first
-   * byte would be 0 (zero, and non-finite values) is written as that single byte.
+   * A float32 with its bits rotated right by 23, so the exponent comes first; zero and NaN, which
+   * are no value here, are written as that single zero byte, and infinity round-trips as the
+   * value the reference reader keeps for its rotated bits.
    *
    * @param value - the number, rounded to float32
    */
   varFloat(value: number) {
     const float = Math.fround(value);
 
-    if (!Number.isFinite(float)) {
+    if (Number.isNaN(float)) {
       this.byte(0);
 
       return;

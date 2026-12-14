@@ -27,9 +27,11 @@ const identity = async (file: string) => {
  * browser keeps the host running while the extension holds its port, and closes stdin when it
  * lets go, which ends the host. Nothing but frames may go to stdout.
  *
- * A host started later (another browser with agent access) takes the socket's path over. On the
- * way out a host removes the socket only while the path is still its own, so it never takes a
- * later host's away. Its replies name it with a random `browser`, which calls naming a tab must
+ * A host started later (another browser with agent access) takes the socket's path over, which
+ * leaves this host's server unreachable by the path; the displaced host watches for that and
+ * leaves at once, since a later exit of the taker would delete the path for good. On the way out
+ * a host removes the socket only while the path is still its own, so it never takes a later
+ * host's away. Its replies name it with a random `browser`, which calls naming a tab must
  * repeat (see `createRouter`).
  */
 export const runHost = async () => {
@@ -75,11 +77,33 @@ export const runHost = async () => {
   });
 
   const listening = Promise.withResolvers<undefined>();
+
+  // WARNING: without an error listener Node throws an unhandled 'error' event mid-run; rejecting the promise instead ends a host whose bind fails (EADDRINUSE, a live host on the path) at once rather than leaving a port open that never answers anything.
+  server.on("error", (error) => {
+    listening.reject(error);
+  });
+
   server.listen(socketPath, () => {
     listening.resolve(undefined);
   });
   await listening.promise;
   const ours = await identity(socketPath);
+
+  if (ours !== null) {
+    const displaced = setInterval(() => {
+      identity(socketPath)
+        .then((now) => {
+          if (now === null || now === ours) {
+            return;
+          }
+
+          clearInterval(displaced);
+          server.close();
+          process.exit(0);
+        })
+        .catch(() => null);
+    }, 2000);
+  }
 
   const decode = nativeDecoder();
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 import {
   backgroundUrl,
+  centreOf,
   directionAngle,
   functionArguments,
   gradientPaint,
@@ -40,6 +41,63 @@ describe(functionArguments, () => {
 
     // THEN the inner parentheses are part of them
     expect(args).toBe("90deg, rgb(1, 2, 3), red");
+  });
+
+  it("reads a plain gradient past a repeating one of the same kind", () => {
+    // GIVEN a repeating gradient first and a plain one after it
+    const css =
+      "repeating-linear-gradient(45deg, red, blue), linear-gradient(red, blue)";
+
+    // WHEN reading the plain kind's arguments
+    const args = functionArguments(css, "linear-gradient");
+
+    // THEN the repeating one's arguments are not them
+    expect(args).toBe("red, blue");
+  });
+
+  it("finds nothing for a name that only occurs inside a repeating one", () => {
+    // GIVEN only a repeating gradient
+    const css = "repeating-radial-gradient(circle, red, blue)";
+
+    // WHEN reading the plain radial gradient's arguments
+    const args = functionArguments(css, "radial-gradient");
+
+    // THEN there are none: a repeating gradient is not one the paint can hold
+    expect(args).toBeNull();
+  });
+});
+
+describe(centreOf, () => {
+  it("places keyword and offset pairs on their own axes, in either order", () => {
+    // GIVEN positions whose vertical pair comes first, and whose horizontal one does
+    const positions = ["top 20px left 10px", "right 5px top 10px"];
+
+    // WHEN reading their centres on a 200×100 box
+    const centres = positions.map((position) =>
+      centreOf(position.split(" "), 200, 100)
+    );
+
+    // THEN each offset counts from the edge its keyword names, on that keyword's axis
+    expect(centres).toStrictEqual([
+      [10, 20],
+      [195, 10],
+    ]);
+  });
+
+  it("reads a keyword without an offset as its edge or centre", () => {
+    // GIVEN one keyword per axis, without offsets
+    const centre = centreOf("top right".split(" "), 200, 100);
+
+    // THEN the point sits at the top-right corner
+    expect(centre).toStrictEqual([200, 0]);
+  });
+
+  it("reads bare lengths and percentages along the axes in order", () => {
+    // GIVEN two plain values
+    const centre = centreOf(["25%", "75%"], 200, 100);
+
+    // THEN the first is across, the second down
+    expect(centre).toStrictEqual([50, 75]);
   });
 });
 

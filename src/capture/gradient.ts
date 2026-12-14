@@ -17,7 +17,12 @@ export type ResolveColor = (css: string) => Rgba | null;
  * @returns The text between its parentheses, or `null` when there is no such call.
  */
 export const functionArguments = (css: string, name: string) => {
-  const start = css.indexOf(`${name}(`);
+  // WARNING: `repeating-linear-gradient(` contains `linear-gradient(`; only an occurrence an identifier character doesn't precede is the call itself, else a `repeating-` gradient's arguments would come back for the plain gradient's name and paint as non-repeating.
+  let start = css.indexOf(`${name}(`);
+
+  while (start !== -1 && /[\w-]/u.test(css[start - 1] ?? "")) {
+    start = css.indexOf(`${name}(`, start + 1);
+  }
 
   if (start === -1) {
     return null;
@@ -336,7 +341,8 @@ const isHorizontal = (token: string | undefined) =>
 
 /**
  * A CSS `<position>` on a `w`×`h` box: one or two keywords, lengths or percentages, in either
- * order when keywords say which axis they are; the box's centre on an axis without one.
+ * order when keywords say which axis they are, with an offset after a keyword counting from its
+ * edge (`right 5px` is 5px in from the right edge), the box's centre on an axis without one.
  *
  * @param tokens - The position's words, like `["right", "20px"]` or `["25%", "75%"]`.
  * @param w - The box's width.
@@ -344,13 +350,48 @@ const isHorizontal = (token: string | undefined) =>
  * @returns The point, in pixels of the box.
  */
 export const centreOf = (tokens: readonly string[], w: number, h: number) => {
-  const [first, second] = tokens;
+  let x: number | undefined;
+  let y: number | undefined;
+  const plain: (string | undefined)[] = [];
 
-  if (isVertical(first) || isHorizontal(second)) {
-    return [coordinate(second, w), coordinate(first, h)] satisfies Point;
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    const vertical = isVertical(token);
+    const horizontal = isHorizontal(token);
+
+    if (!vertical && !horizontal) {
+      plain.push(token);
+      continue;
+    }
+
+    const size = vertical ? h : w;
+    const spot = KEYWORD_SPOT.get(token) ?? 50;
+    const offset = tokens[i + 1];
+
+    if (offset !== undefined && !isVertical(offset) && !isHorizontal(offset)) {
+      // WARNING: as `offsetOf` reads the same form in background positions, the offset counts from the edge the keyword names, which for right and bottom goes back into the box.
+      const by = lengthOf(offset, size) ?? 0;
+
+      if (vertical) {
+        y = spot === 100 ? size - by : by;
+      } else {
+        x = spot === 100 ? size - by : by;
+      }
+
+      i += 1;
+    } else if (vertical) {
+      y = (spot * size) / 100;
+    } else {
+      x = (spot * size) / 100;
+    }
   }
 
-  return [coordinate(first, w), coordinate(second, h)] satisfies Point;
+  const [first, second] = plain;
+
+  return [
+    x ?? coordinate(first, w),
+    y ?? coordinate(second, h),
+  ] satisfies Point;
 };
 
 type Extent =

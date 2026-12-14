@@ -338,7 +338,8 @@ const generatedLayers = async (
 };
 
 const canvasFill = (doc: Document) => {
-  const color = cssColor(styleOf(doc.body).backgroundColor);
+  const color =
+    doc.body === null ? null : cssColor(styleOf(doc.body).backgroundColor);
 
   const fills: Paint[] = color
     ? [{ type: "SOLID", color: { ...color, a: 1 }, opacity: color.a }]

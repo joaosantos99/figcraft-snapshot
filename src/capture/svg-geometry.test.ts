@@ -192,6 +192,23 @@ describe(elementPath, () => {
     expect(boundsOf(subs ?? [])).toStrictEqual({ x: 0, y: 0, w: 20, h: 10 });
   });
 
+  it("reads a rect with only one corner radius without a diagonal across it", () => {
+    // GIVEN a rect whose rx is set and ry explicitly 0, which SVG does not default
+    // WHEN it becomes subpaths
+    const subs = elementPath(
+      "rect",
+      (name) =>
+        ({ x: "0", y: "0", width: "20", height: "10", rx: "4", ry: "0" })[
+          name
+        ] ?? null
+    );
+
+    // THEN four edges and four corners (the flat ones degenerate to lines) hold it, so the right
+    // and left sides run along their edges, never across the shape
+    expect(firstOf(subs).cubics).toHaveLength(8);
+    expect(boundsOf(subs ?? [])).toStrictEqual({ x: 0, y: 0, w: 20, h: 10 });
+  });
+
   it("reads a polygon as closed and a polyline as open", () => {
     // GIVEN a polygon and a polyline of the same points
     // WHEN both become subpaths

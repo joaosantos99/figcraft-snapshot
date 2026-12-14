@@ -134,7 +134,8 @@ const pickLabel = (
     : "picked inside another site's iframe";
 };
 
-const UNANSWERED_OFFER_MS = 30_000;
+/** How long the bar keeps an offer that nobody answered, and the copy waits for one. */
+export const UNANSWERED_OFFER_MS = 30_000;
 
 const div = (className: string) => {
   const el = document.createElement("div");

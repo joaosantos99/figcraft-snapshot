@@ -102,9 +102,14 @@ export const canReadFrames = async () =>
 const awaitPage = (id: string) => {
   const { promise, resolve } = Promise.withResolvers<FramePage | string>();
   pagesByRequest.set(id, resolve);
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
   const expire = () => {
-    setTimeout(() => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+
+    timer = setTimeout(() => {
       pagesByRequest.delete(id);
       resolve(FRAME_SLOW);
     }, FRAME_TIMEOUT_MS);
@@ -132,13 +137,25 @@ const isFrameId = (reply: unknown): reply is number =>
 
 let ownFrameId: Promise<unknown> | undefined;
 
+const ownId = async () => {
+  try {
+    return await send({ type: "own-frame-id" });
+  } catch {
+    ownFrameId = undefined;
+
+    return null;
+  }
+};
+
 const ask = async (
   frame: HTMLIFrameElement,
   kind: FrameRequest["kind"],
   id: string
 ) => {
   listen();
-  ownFrameId ??= send({ type: "own-frame-id" });
+
+  // WARNING: the id is stable for the page's life, so a resolved one is cached, but a rejection must not be: a first round trip that failed (the service worker waking up) would fail every later read, so the cache is cleared and the next ask retries.
+  ownFrameId ??= ownId();
   const to = await ownFrameId;
 
   if (!isFrameId(to)) {
@@ -159,7 +176,14 @@ const readFrame: ReadFrame = async (frame) => {
   const { page, expire } = awaitPage(id);
   expire();
   await ask(frame, "capture", id);
-  const answer = (await start) ? await page : FRAME_SILENT;
+
+  if (!(await start)) {
+    return FRAME_SILENT;
+  }
+
+  expire();
+
+  const answer = await page;
 
   if (isReason(answer)) {
     debugWarn(`iframe ${frameHost(frame)}`, answer);
@@ -244,20 +268,28 @@ export const pickedPage = async (id: string) => {
 };
 
 /**
- * Waits for the user to allow reading other sites' iframes.
+ * Waits for the user to allow reading other sites' iframes, at most a while: the bar's offer
+ * leaves on its own when the offer sits unanswered, and the copy goes on without the frames.
  *
- * @returns Resolves once they did and the frames are set up.
+ * @param timeoutMs - How long to wait for the answer.
+ * @returns Whether they did and the frames are set up.
  */
-export const framesAllowed = async () => {
-  const { promise, resolve } = Promise.withResolvers<undefined>();
+export const framesAllowed = async (timeoutMs: number) => {
+  const { promise, resolve } = Promise.withResolvers<boolean>();
 
   const onMessage: MessageListener = (message) => {
     if (isFrameMessage(message) && message.type === "frames-allowed") {
       browser.runtime.onMessage.removeListener(onMessage);
-      resolve(undefined);
+      resolve(true);
     }
   };
 
   browser.runtime.onMessage.addListener(onMessage);
-  await promise;
+
+  setTimeout(() => {
+    browser.runtime.onMessage.removeListener(onMessage);
+    resolve(false);
+  }, timeoutMs);
+
+  return await promise;
 };

@@ -66,7 +66,7 @@ const centralHeader = (
   view.setUint32(0, 0x02_01_4b_50, true);
   view.setUint16(4, VERSION, true);
   view.setUint16(6, VERSION, true);
-  view.setUint16(12, STORED, true);
+  view.setUint16(10, STORED, true);
   view.setUint16(14, EARLIEST_DOS_DATE, true);
   view.setUint32(16, crc, true);
   view.setUint32(20, data.length, true);

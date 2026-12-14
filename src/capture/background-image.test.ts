@@ -55,6 +55,16 @@ describe(imageRect, () => {
     expect(rect).toStrictEqual({ x: 150, y: 5, w: 40, h: 40 });
   });
 
+  it("keeps the axes of a four-token position whose vertical pair comes first", () => {
+    // GIVEN a 40px icon at `top 20px left 10px`, where the vertical pair leads
+    const rect = imageRect("auto", "top 20px left 10px", BOX, SQUARE);
+
+    // WHEN reading where it is drawn
+
+    // THEN 20px is down and 10px across, not the other way round
+    expect(rect).toStrictEqual({ x: 10, y: 20, w: 40, h: 40 });
+  });
+
   it("keeps the aspect ratio when only one side is given", () => {
     // GIVEN an image sized to 50% of the box's width
     const rect = imageRect("50% auto", "0% 0%", BOX, { w: 40, h: 20 });

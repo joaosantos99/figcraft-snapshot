@@ -59,6 +59,14 @@ export const connectAgent = async () => {
   }
 
   const opened = browser.runtime.connectNative(HOST_NAME);
+
+  if (port !== undefined) {
+    // WARNING: another call connected while the permission check above was pending; two hosts would fight over the socket and the loser's port would leak past `disconnectAgent`, so the loser stands down at once.
+    opened.disconnect();
+
+    return;
+  }
+
   port = opened;
   lastError = undefined;
   badge(true);
@@ -70,14 +78,15 @@ export const connectAgent = async () => {
   });
 
   opened.onDisconnect.addListener(() => {
+    if (port !== opened) {
+      return;
+    }
+
     lastError = hasPortError(opened)
       ? opened.error.message
       : (browser.runtime.lastError?.message ?? "the agent host stopped");
 
-    if (port === opened) {
-      port = undefined;
-    }
-
+    port = undefined;
     badge(false);
   });
 };

@@ -31,7 +31,9 @@ const above = (el: Element) =>
  */
 export const ancestorBackgrounds = (el: Element) => {
   const doc = el.ownerDocument;
-  const behind: Element[] = el === doc.documentElement ? [doc.body] : [];
+
+  const behind: Element[] =
+    el === doc.documentElement && doc.body !== null ? [doc.body] : [];
 
   for (let parent = above(el); parent !== null; parent = above(parent)) {
     behind.push(parent);

@@ -502,25 +502,25 @@ const rectPath = (get: (name: string) => string | null) => {
 
   edge([x + w - rx, y]);
 
-  if (rx > 0 && ry > 0) {
+  if (rx > 0 || ry > 0) {
     cubics.push(corner(x + w - rx, y + ry, 3));
   }
 
   edge([x + w, y + h - ry]);
 
-  if (rx > 0 && ry > 0) {
+  if (rx > 0 || ry > 0) {
     cubics.push(corner(x + w - rx, y + h - ry, 0));
   }
 
   edge([x + rx, y + h]);
 
-  if (rx > 0 && ry > 0) {
+  if (rx > 0 || ry > 0) {
     cubics.push(corner(x + rx, y + h - ry, 1));
   }
 
   edge([x, y + ry]);
 
-  if (rx > 0 && ry > 0) {
+  if (rx > 0 || ry > 0) {
     cubics.push(corner(x + rx, y + ry, 2));
   }
 

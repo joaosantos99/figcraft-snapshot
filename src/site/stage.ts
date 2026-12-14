@@ -111,6 +111,8 @@ export const openStage = (doc: Document) => {
 
     const timer = setTimeout(() => {
       const win = readable(next);
+      signal.removeEventListener("abort", stop);
+
       resolve(
         win && win.document.readyState !== "loading"
           ? landed(win)
@@ -118,19 +120,19 @@ export const openStage = (doc: Document) => {
       );
     }, LOAD_TIMEOUT_MS);
 
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        resolve(missed("stopped"));
-      },
-      { once: true }
-    );
+    const stop = () => {
+      clearTimeout(timer);
+      resolve(missed("stopped"));
+    };
+
+    signal.addEventListener("abort", stop, { once: true });
 
     next.addEventListener(
       "load",
       () => {
         clearTimeout(timer);
+        signal.removeEventListener("abort", stop);
+
         const win = readable(next);
         resolve(win ? landed(win) : missed("unreadable"));
       },

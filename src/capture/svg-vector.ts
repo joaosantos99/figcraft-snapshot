@@ -175,6 +175,27 @@ const groupOpacity = (el: Element, read: ReadSvgStyle) => {
   return Math.min(Math.max(opacity, 0), 1);
 };
 
+const clamped = (raw: string | null) => {
+  const opacity = number(raw === null || raw === "" ? "1" : raw, 1);
+
+  return Math.min(Math.max(opacity, 0), 1);
+};
+
+const ownOpacity = (el: Element, read: ReadSvgStyle) => {
+  // WARNING: the computed style's attribute fallback inherits a `g`'s `opacity` attribute, which the walk already multiplied in, so only the element's own attribute or CSS counts here; a sprite's style reads each element on its own.
+  if (read === computedSvgStyle) {
+    const computed = styleOf(el).getPropertyValue("opacity");
+
+    if (computed === "") {
+      return clamped(el.getAttribute("opacity"));
+    }
+
+    return clamped(computed);
+  }
+
+  return groupOpacity(el, read);
+};
+
 const presentation = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -746,8 +767,7 @@ const geometryNode = (
     y: box.y,
     w,
     h,
-    opacity:
-      read === computedSvgStyle ? opacity : opacity * groupOpacity(el, read),
+    opacity: opacity * ownOpacity(el, read),
     fills: fill ? [fill] : [],
     stroke,
     radius: NO_RADIUS,
@@ -975,7 +995,17 @@ const walkContent = (
     }
 
     if (tag === "svg") {
-      nodes.push(nestedSvg(child, m, opacity, viewport, seen, depth + 1, read));
+      nodes.push(
+        nestedSvg(
+          child,
+          m,
+          opacity * groupOpacity(child, read),
+          viewport,
+          seen,
+          depth + 1,
+          read
+        )
+      );
       continue;
     }
 

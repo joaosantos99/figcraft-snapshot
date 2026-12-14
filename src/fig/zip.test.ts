@@ -43,4 +43,19 @@ describe(storedZip, () => {
       entries: 1,
     });
   });
+
+  it("names the compression method in the central directory's method field", () => {
+    // GIVEN one small entry
+    const data = text("hi");
+
+    // WHEN zipping it
+    const zip = storedZip([["a.txt", data]]);
+    const view = new DataView(zip.buffer);
+
+    // THEN the central header says stored in the method field (10), not in the mod time (12)
+    const central = zip.length - 22 - 46 - 5;
+    expect(view.getUint32(central, true)).toBe(0x02_01_4b_50);
+    expect(view.getUint16(central + 10, true)).toBe(0);
+    expect(view.getUint16(central + 12, true)).toBe(0);
+  });
 });

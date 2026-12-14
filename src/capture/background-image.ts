@@ -165,10 +165,26 @@ const topLevelTokens = (value: string) => {
 
 const withoutNegativeZero = (value: number) => value + 0;
 
+const isVertical = (token: string | undefined) =>
+  token === "top" || token === "bottom";
+
+const isHorizontal = (token: string | undefined) =>
+  token === "left" || token === "right";
+
 const positionAxes = (position: string) => {
   const tokens = topLevelTokens(position);
 
   if (tokens.length === 4) {
+    // WARNING: the pairs may come in either order (`top 20px left 10px` puts the vertical pair first); a vertical keyword, or a horizontal offset, marks the first pair as the y axis's.
+    const [a, b] = tokens;
+
+    if (isVertical(a) || isHorizontal(b)) {
+      return [tokens.slice(2), tokens.slice(0, 2)] satisfies [
+        string[],
+        string[],
+      ];
+    }
+
     return [tokens.slice(0, 2), tokens.slice(2)] satisfies [string[], string[]];
   }
 

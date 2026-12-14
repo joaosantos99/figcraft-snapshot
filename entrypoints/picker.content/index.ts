@@ -1,7 +1,10 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 
 import { mountDebugPanel } from "@/entrypoints/picker.content/debug-panel";
-import { openPicker } from "@/entrypoints/picker.content/picker";
+import {
+  openPicker,
+  UNANSWERED_OFFER_MS,
+} from "@/entrypoints/picker.content/picker";
 import type { Picked } from "@/entrypoints/picker.content/picker";
 import { canvasAppAt } from "@/src/canvas/apps";
 import { buildFigFromCanvas } from "@/src/canvas/capture";
@@ -263,7 +266,13 @@ const capture = async (picked: Picked) => {
 
     offer(OTHER_SITES_OFFER, browser.runtime.getURL("/allow.html"));
     debugStep("offered to allow other sites' iframes");
-    await framesAllowed();
+
+    if (!(await framesAllowed(UNANSWERED_OFFER_MS))) {
+      notify(copiedMessage(warnings, navigator.userAgent));
+
+      return;
+    }
+
     debugStep("other sites allowed: copying again");
     status(ALLOWED_MESSAGE);
     window.focus();

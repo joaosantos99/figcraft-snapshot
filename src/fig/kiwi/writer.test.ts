@@ -38,8 +38,8 @@ describe(ByteWriter, () => {
     expect(bytes).toStrictEqual([[1], [2], [3]]);
   });
 
-  it("writes zero and non-finite floats as a single zero byte", () => {
-    // GIVEN zero, NaN and infinity
+  it("writes zero and NaN floats as a single zero byte, infinity as its own value", () => {
+    // GIVEN zero and NaN, which are no value, and infinity, which is
     const values = [0, Number.NaN, Number.POSITIVE_INFINITY];
 
     // WHEN writing each as a float
@@ -49,8 +49,9 @@ describe(ByteWriter, () => {
       })
     );
 
-    // THEN each is one zero byte
-    expect(bytes).toStrictEqual([[0], [0], [0]]);
+    // THEN zero and NaN are one zero byte, and infinity's bits rotate like any other float
+    // (its float32 bits are 0x7f800000, which rotates to a first byte of 0xff)
+    expect(bytes).toStrictEqual([[0], [0], [0xff, 0, 0, 0]]);
   });
 
   it("writes other floats with their bits rotated right by 23", () => {

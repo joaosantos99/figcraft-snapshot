@@ -32,4 +32,15 @@ describe(sizeOf, () => {
     // THEN each uses its unit
     expect(described).toStrictEqual(["6.3 kB", "3.0 MB"]);
   });
+
+  it("keeps a size that rounds to a megabyte out of kB", () => {
+    // GIVEN a size one byte under a megabyte
+    const sizes = [999_949, 999_950];
+
+    // WHEN describing them
+    const described = sizes.map(sizeOf);
+
+    // THEN the last kB size reads 999.9 kB and the next one crosses into MB
+    expect(described).toStrictEqual(["999.9 kB", "1.0 MB"]);
+  });
 });

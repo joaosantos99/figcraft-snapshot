@@ -22,9 +22,10 @@ export const figFileName = (name: string, now: Date) => {
  * Bytes as a short size for people, like `1.2 MB`.
  *
  * @param bytes - How many bytes.
- * @returns The size in kB below a megabyte, else MB, to one decimal.
+ * @returns The size in kB below a megabyte, else MB, to one decimal. kB stops at 999 949 bytes,
+ * which show as `999.9 kB`, since a size above a megabyte must not read `1000.0 kB`.
  */
 export const sizeOf = (bytes: number) =>
-  bytes < 1_000_000
+  bytes < 999_950
     ? `${(bytes / 1000).toFixed(1)} kB`
     : `${(bytes / 1_000_000).toFixed(1)} MB`;
