@@ -29,6 +29,7 @@ import {
 } from "@/src/capture/dom";
 import { filterEffects } from "@/src/capture/filter";
 import { holdsFixed, liftedLayer } from "@/src/capture/fixed";
+import { fontIconImage } from "@/src/capture/font-icon";
 import { textWidth } from "@/src/capture/fonts";
 import { backgroundUrl, gradientPaint } from "@/src/capture/gradient";
 import type { ImageSource } from "@/src/capture/images";
@@ -317,7 +318,8 @@ const generatedLayers = async (
   walker: Walker,
   el: Element,
   style: CSSStyleDeclaration,
-  rect: DOMRect
+  rect: DOMRect,
+  scale: number
 ) => {
   const positioned = style.position !== "static";
   const marker = markerLayer(el, style, el.ownerDocument);
@@ -330,8 +332,26 @@ const generatedLayers = async (
     ? await pseudoLayer(walker, el, style, rect, "::after")
     : null;
 
+  const icon = fontIconImage(el, style, rect, scale);
+
+  const paint =
+    icon === null ? null : await walker.images.paint(icon.source, "STRETCH");
+
+  const glyph =
+    icon !== null && paint !== null
+      ? snapNode({
+          kind: "ROUNDED_RECTANGLE",
+          name: "Font icon",
+          x: icon.x,
+          y: icon.y,
+          w: icon.w,
+          h: icon.h,
+          fills: [paint],
+        })
+      : null;
+
   return {
-    under: [marker, before].filter((layer) => layer !== null),
+    under: [marker, before, glyph].filter((layer) => layer !== null),
     over: after ? [after] : [],
   };
 };
@@ -1236,7 +1256,7 @@ class Walker {
     const textNodes = ownTextNodes(el);
     const inline = inlineOf(el, style, control);
     const layout = scaledLayout(layoutOf(style), scale);
-    const generated = await generatedLayers(this, el, style, rect);
+    const generated = await generatedLayers(this, el, style, rect, scale);
     const placed = placement(el, style, rect, parent, parentLayout, scale);
 
     const kind = kindOf({

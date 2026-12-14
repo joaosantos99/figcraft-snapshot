@@ -67,7 +67,12 @@ export const sha1Hex = async (bytes: Uint8Array) =>
     byte.toString(16).padStart(2, "0")
   ).join("");
 
-const pngBytes = async (canvas: HTMLCanvasElement) => {
+/**
+ * Encodes a canvas as PNG without changing its dimensions.
+ * @param canvas - The canvas containing the image.
+ * @returns The PNG bytes, or `null` if the canvas cannot be encoded.
+ */
+export const pngBytes = async (canvas: HTMLCanvasElement) => {
   const { promise, resolve } = Promise.withResolvers<Blob | null>();
   canvas.toBlob(resolve, "image/png");
   const blob = await promise;
